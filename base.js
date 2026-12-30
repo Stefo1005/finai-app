@@ -244,15 +244,15 @@ function descifra(hex, parte, b) {
   function saldo() {
     const s = Object.values(C.datos)[0].saldo; if (!s) return null;
     const r = { ...s, antes: s.estimado }; let hubo = false;
-    for (const x of cola()) { const c = centimos(x.d.monto) + centimos(x.d.interbank || 0); if (x.d.cuando) continue; if (x.u === "/api/saldo") { r.anotado = r.estimado = c; r.fecha = x.t; r.bancos = x.d.interbank ? ["BCP", "Interbank"] : ["BCP"]; hubo = true; } else if (x.u === "/api/ingreso") { r.estimado += c; hubo = true; } }
+    for (const x of cola()) { const c = centimos(x.d.monto || 0) + centimos(x.d.interbank || 0); if (x.d.cuando) continue; if (x.u === "/api/saldo") { r.anotado = r.estimado = c; r.fecha = x.t; r.bancos = ["BCP", "Interbank"].filter((_, i) => String([x.d.monto, x.d.interbank][i] || "").trim()); hubo = true; } else if (x.u === "/api/ingreso") { r.estimado += c; hubo = true; } }
     return hubo ? r : null;
   }
   const gastos = () => { const x = h(); return vigentes({ ...C, hoy: x }, lee("gastos", [])); };
   const plan0 = () => Object.values(C.datos)[0].plan;
   function prepara(u, d) {
-    const cero = u === "/api/saldo" && /^0+(\.0{1,2})?$/.test(String(d.monto).trim());
-    if (["/api/saldo", "/api/ingreso", "/api/pago", "/api/limite", "/api/meta"].includes(u) && !cero && !centimos(d.monto)) throw Error("Escribe el monto así: 1234.50");
-    if (d.interbank && !/^0+(\.0{1,2})?$/.test(d.interbank.trim()) && !centimos(d.interbank)) throw Error("Escribe el monto de Interbank así: 1234.50");
+    const cero = t => /^0+(\.0{1,2})?$/.test(String(t).trim());
+    if (u === "/api/saldo") { const l = [d.monto, d.interbank].filter(x => String(x || "").trim()); if (!l.length || l.some(x => !cero(x) && !centimos(x))) throw Error("Escribe el monto así: 1234.50"); }
+    if (["/api/ingreso", "/api/pago", "/api/limite", "/api/meta"].includes(u) && !centimos(d.monto)) throw Error("Escribe el monto así: 1234.50");
     if (u === "/api/opciones" || u === "/api/empezar") {
       const p = plan0(), o = CUENTAS.opciones(d, (p.anio || {}).perfil, p.meta, p.pagos.reduce((s, x) => s + x.centimos, 0), iso(new Date()));
       if (u === "/api/empezar" && o.capacidad > 0 && !o.propio) throw Error("Elige cuánto quieres separar");
@@ -280,7 +280,7 @@ function descifra(hex, parte, b) {
     const g = gastos(), e = estado(h(), g, iso(new Date()));
     if (d.plan.por_dia != null && e.dias) Object.assign(d.plan, { dias: e.dias, libre: e.libre, por_dia: e.por_dia, hoy_queda: e.hoy_queda, atraso: e.atraso, base_hoy: e.base, tope_hoy: e.tope, gastado_hoy: e.llevas });
     if (e.vencido) Object.assign(d.plan, { por_dia: null, vencido: true });
-    const l = cola(), sd = saldo(); if (sd) d.saldo = sd;
+    const l = cola(), sd = saldo(); if (sd) d.saldo = sd; for (const x of l) if (x.u === "/api/bancos") d.bancos = x.d.bancos;
     for (const x of l) for (const m of d.movimientos) { if (x.u === "/api/marca" && m.id === x.d.id) m.marca = x.d.marca; if (x.u === "/api/categoria" && m.comercio === x.d.comercio) m.categoria = x.d.categoria; }
     return r(Object.assign(d, { pendientes: l.length, permiso: lee("permiso", 1), copia: C.creada, sync: null, marcados: g.reduce((s, x) => s + x.c, 0) }));
   }
