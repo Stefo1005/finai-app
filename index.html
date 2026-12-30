@@ -48,7 +48,7 @@ table{width:100%;border-collapse:collapse;font-size:.875rem}th,td{text-align:rig
 <div class="cab"><h1>FinAI</h1><button class="b i" id="modo" aria-pressed="false">Letra grande</button></div>
 <main id="conecta" hidden><section class="t"><h2>Conecta tus datos</h2><p class="n">Solo se hace una vez. Tus datos se abren en este celular; aquí no hay contraseña de tu banco ni de tu correo.</p>
 <form id="cf"><label>Código de conexión<input name="c" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="finai1…"></label><p class="n">En FinAI de tu PC: Mi plan, «Conectar mi celular».</p>
-<label>Permiso de GitHub<input name="p" type="password" autocomplete="off" required placeholder="github_pat_…"></label><p class="n">Solo de lectura y solo para finai-datos. Los pasos están en esa misma pantalla.</p>
+<label>Permiso de GitHub<input name="p" type="password" autocomplete="off" required placeholder="github_pat_…"></label><p class="n">Solo para tu espacio privado finai-datos. Los pasos están en esa misma pantalla.</p>
 <p class="err" id="ce" role="alert"></p><button class="b p">Conectar</button></form></section>
 <section class="t s"><h2>¿La abriste en Safari?</h2><p>Primero toca Compartir y «Agregar a inicio». Conéctala desde el ícono nuevo, porque Safari guarda sus datos aparte.</p></section></main>
 <main>
@@ -93,7 +93,7 @@ table{width:100%;border-collapse:collapse;font-size:.875rem}th,td{text-align:rig
  <section class="t"><h2>Pagos fijos</h2><p class="n">Los restamos al calcular cuánto podrías gastar. Tu dinero no se mueve.</p><div id="pagos"></div><div id="sugeridos"></div><button class="b ed" id="npago" style="width:100%;margin-top:10px">Agregar pago fijo</button></section>
  <section class="t"><h2>Tus saldos anotados</h2><div id="saldos"></div></section>
 </div>
-<p class="n" id="pie" style="text-align:center"></p><p style="text-align:center"><button class="l" id="sync">Actualizar</button><br><button class="l" id="salir">Desconectar este celular</button></p>
+<p class="n" id="pie" style="text-align:center"></p><p style="text-align:center"><button class="l" id="sync">Actualizar</button><br><button class="l" id="cambia">Cambiar permiso</button><br><button class="l" id="salir">Desconectar este celular</button></p>
 </main>
 <nav aria-label="Secciones"><div><button data-v="inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>Inicio</button><button data-v="mov"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Movimientos</button><button data-v="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 2v5M16 2v5"/></svg>Mi plan</button></div></nav>
 <dialog id="dlg" aria-labelledby="dt"><h2 id="dt"></h2><div id="dc"></div></dialog><div id="msg" role="status" hidden></div>

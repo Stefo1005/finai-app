@@ -1,5 +1,76 @@
-// FinAI en el celular: lee la copia cifrada, la abre aquí mismo y responde como lo haría la PC. No cambia nada en la PC.
-window.DEMO = 1; window.COPIA = 1; window.APP = 1;
+// FinAI en el celular: lee la copia cifrada, la abre aquí mismo y responde como lo haría la PC. Los cambios se guardan aquí, se envían
+// cifrados y se conservan hasta que la PC confirma que los aplicó.
+window.DEMO = 1; window.APP = 1;
+// Las cuentas de finai/inicio.py y finai/anio.py, para armar el plan sin esperar a la PC. Una prueba exige que den lo mismo.
+const CUENTAS = (() => {
+  const piso = (a, b) => Math.floor(a / b), techo = (a, b) => Math.ceil(a / b), sol = c => Math.floor(Math.max(c, 0) / 100) * 100, falla = t => { throw Error(t); };
+  const VACIO = { esencial: 0, emergencia: 0, emergencia_aqui: false, deuda: 0, minimo: 0, varia: false, julio: 0, diciembre: 0, aumento: 0, aumento_desde: "", objetivo: "meta", ahorro: 0, ahorrado: 0, desde: "" };
+  const plata = v => { const s = String(v ?? "").trim(); if (!s) return 0; if (!/^(S\/\.?\s*)?(\d{1,3}(,\d{3})+|\d{1,9})(\.\d{1,2})?$/.test(s)) falla("Escribe el monto así: 1234.50"); return Math.round(+s.replace(/^S\/\.?\s*/, "").replace(/,/g, "") * 100); };
+  const ult = (a, m) => new Date(Date.UTC(a, m, 0)).getUTCDate(), txt = d => d.toISOString().slice(0, 10), F = t => new Date(t + "T00:00:00Z"), DIA = 864e5;
+  const existe = t => /^\d{4}-\d{2}-\d{2}$/.test(t) && !isNaN(F(t)) && txt(F(t)) === t;
+  function finDeAnio(hoy) { const a = +hoy.slice(0, 4), f = a + "-12-31"; return (F(f) - F(hoy)) / DIA >= 60 ? f : a + 1 + "-12-31"; }
+  function partes(cobros, hoy, fin) {
+    let n = 1;
+    for (let t = +F(hoy) + DIA; t < +F(fin); t += DIA) { const d = new Date(t), u = ult(d.getUTCFullYear(), d.getUTCMonth() + 1); if (cobros.some(c => Math.min(c, u) === d.getUTCDate())) n++; }
+    return n;
+  }
+  function repartir(ingreso, fijos, p, falta, cobros, porMes, extra) {
+    const necesario = fijos + p.esencial, minimo = p.deuda ? Math.min(p.minimo, p.deuda) : 0, capacidad = ingreso - necesario - minimo, completo = necesario * (p.varia ? 6 : 3);
+    const r = { ingreso, fijos, minimo, capacidad, fondo: completo, emergencia: 0, deuda_extra: 0, meta: 0 }, bolsa = p.ahorro ? Math.min(p.ahorro, Math.max(capacidad, 0)) : capacidad;
+    r.necesita = cobros ? techo(Math.max(falta - (p.deuda ? 0 : extra), 0) * porMes, cobros) : 0;
+    if (capacidad <= 0) return { ...r, estado: "deficit" };
+    if (p.deuda) {
+      r.emergencia = sol(Math.min(bolsa / 4, Math.max(necesario - p.emergencia, 0)));
+      r.deuda_extra = sol(Math.min(bolsa - r.emergencia, Math.max(p.deuda - minimo, 0)));
+      return { ...r, estado: "deuda" };
+    }
+    const fondo = Math.max(completo - p.emergencia, 0), alcanza = r.necesita <= bolsa;
+    r.meta = alcanza ? r.necesita : sol(bolsa * .75);
+    if (p.ahorro) {
+      if (p.objetivo === "fondo") { r.emergencia = sol(Math.min(bolsa, fondo)); r.meta = Math.min(r.meta, bolsa - r.emergencia); } else r.emergencia = sol(Math.min(bolsa - r.meta, fondo));
+      r.meta = Math.min(bolsa - r.emergencia, falta || bolsa);
+    } else r.emergencia = sol(Math.min(falta ? r.meta : capacidad / 2, (capacidad - r.meta) / 2, fondo));
+    return { ...r, estado: "ok" };
+  }
+  function proyecta(r, p, n, cobros, extra, ahorrado) {
+    let deuda = p.deuda, fondo = p.emergencia, total = ahorrado + p.emergencia + extra; const a = k => piso(r[k], n), pago = a("minimo") + a("deuda_extra");
+    for (let i = 0; i < (r.estado === "deficit" ? 0 : cobros); i++) {
+      const x = Math.min(deuda, pago); deuda -= x;
+      const e = p.ahorro ? a("emergencia") : Math.min(a("emergencia"), Math.max(r.fondo - fondo, 0)); fondo += e; total += pago - x + a("meta") + e;
+    }
+    return total;
+  }
+  function opciones(d, antes, meta, fijos, hoy) {
+    const dias = [...new Set((d.dias || []).filter(x => String(x).trim()).map(x => { const n = +x; if (!Number.isInteger(n) || n < 1 || n > 31) falla("El día debe estar entre 1 y 31"); return n; }))].sort((a, b) => a - b);
+    if (dias.length < 1 || dias.length > 2) falla("Escribe uno o dos días de cobro");
+    const sueldo = plata(d.sueldo); if (!sueldo) falla("Escribe cuánto te llega");
+    const q = antes || VACIO, p = { ...q }; ["esencial", "emergencia", "deuda", "minimo", "julio", "diciembre", "aumento"].forEach(k => p[k] = plata(d[k]));
+    if (!p.esencial) falla("Escribe cuánto gastas al mes en comida, transporte y lo necesario");
+    if (p.deuda && !p.minimo) falla("Escribe el pago mínimo de tu tarjeta");
+    p.objetivo = d.objetivo || q.objetivo; if (!["meta", "deuda", "fondo", "orden"].includes(p.objetivo)) falla("Elige qué buscas");
+    if (p.objetivo === "deuda" && !p.deuda) falla("Escribe cuánto debes en tu tarjeta");
+    p.varia = d.varia === true; p.ahorro = plata(d.ahorro);
+    let m = meta;
+    if (p.objetivo === "meta") {
+      const monto = plata(d.monto), f = String(d.fecha || ""); if (!String(d.nombre || "").trim() || !monto) falla("Escribe el nombre y el monto de tu objetivo");
+      if (!existe(f) || f <= hoy || (F(f) - F(hoy)) / DIA > 3660) falla("La fecha debe ser futura");
+      m = { monto, ahorrado: plata(d.ahorrado), fecha: f };
+    }
+    const fin = m ? m.fecha : finDeAnio(hoy), vencida = fin <= hoy, falta = m ? Math.max(m.monto - m.ahorrado, 0) : 0, n = dias.length, cobros = partes(dias, hoy, fin);
+    let extra = 0; for (let a = +hoy.slice(0, 4); a <= +fin.slice(0, 4); a++) for (const [k, f] of [["julio", a + "-07-15"], ["diciembre", a + "-12-15"]]) if (hoy < f && f <= fin) extra += piso(p[k], 2);
+    const con = c => { const z = { ...p, ahorro: c }, r = repartir(sueldo * n, fijos, z, vencida ? 0 : falta, cobros, n, extra); return { ...r, total: proyecta(r, z, n, cobros, p.deuda || r.estado === "deficit" ? 0 : extra, m ? m.ahorrado : p.ahorrado) }; };
+    const r = con(0), cap = r.capacidad, fila = c => { const x = con(c); return { monto: c, total: x.total, llega: !falta || (!p.deuda && x.meta >= x.necesita) }; };
+    const s = { ingreso: r.ingreso, fijos, esencial: p.esencial, minimo: r.minimo, capacidad: cap, necesita: r.necesita, comun: piso(r.ingreso, 500) * 100, fin, deuda: !!p.deuda, lista: [], propio: null };
+    if (cap > 0) {
+      s.lista = [["tranquilo", "Tranquilo", 25], ["equilibrado", "Equilibrado", 50], ["exigente", "Exigente", 75]].map(([clave, nombre, x]) => ({ clave, nombre, ...fila(Math.max(piso(piso(cap * x, 100), 1000) * 1000, piso(Math.min(cap, 1000), 100) * 100)) }));
+      s.recomendado = !s.lista[1].llega && s.lista[2].llega ? "exigente" : "equilibrado";
+      if (p.ahorro) { if (p.ahorro > cap) falla(`Después de lo necesario te quedan S/ ${piso(cap, 100).toLocaleString("en-US")}. Elige hasta ese monto.`); s.propio = fila(p.ahorro); }
+    }
+    return s;
+  }
+  return { opciones };
+})();
+
 const FINAI = (() => {
 // ---- cuentas: las mismas de finai/hoy.py
 const MESES = "enero febrero marzo abril mayo junio julio agosto setiembre octubre noviembre diciembre".split(" ");
@@ -70,6 +141,11 @@ function sha(b) {
 const une = (...l) => { const r = new Uint8Array(l.reduce((s, x) => s + x.length, 0)); let o = 0; for (const x of l) { r.set(x, o); o += x.length; } return r; };
 const ascii = t => Uint8Array.from(t, c => c.charCodeAt(0));
 function hmac(k, d) { const a = new Uint8Array(64).fill(54), b = new Uint8Array(64).fill(92); k.forEach((x, i) => { a[i] ^= x; b[i] ^= x; }); return sha(une(b, sha(une(a, d)))); }
+function cifra(hex, parte, dato, azar) {
+  const k = Uint8Array.from(hex.match(/../g), x => parseInt(x, 16)), c = hmac(k, ascii("cifra")), r = new Uint8Array(dato.length);
+  for (let i = 0; i * 32 < dato.length; i++) { const f = hmac(c, une(azar, [i >>> 24, (i >>> 16) & 255, (i >>> 8) & 255, i & 255])); for (let j = i * 32; j < Math.min(dato.length, i * 32 + 32); j++) r[j] = dato[j] ^ f[j % 32]; }
+  return une(azar, r, hmac(hmac(k, ascii("firma")), une(ascii(parte), azar, r)));
+}
 function descifra(hex, parte, b) {
   const k = Uint8Array.from(hex.match(/../g), x => parseInt(x, 16)), azar = b.slice(0, 16), cif = b.slice(16, -32), firma = b.slice(-32), bien = hmac(hmac(k, ascii("firma")), une(ascii(parte), azar, cif));
   let mal = b.length < 48 ? 1 : 0; for (let i = 0; i < 32; i++) mal |= bien[i] ^ firma[i];
@@ -80,7 +156,7 @@ function descifra(hex, parte, b) {
 }
 
 
-  const red = window.fetch.bind(window), $ = i => document.getElementById(i);
+  const pide = window.fetch.bind(window), red = (u, o) => pide(u, { signal: AbortSignal.timeout(25000), ...o }), $ = i => document.getElementById(i);
   const lee = (n, si) => { try { return JSON.parse(localStorage.getItem("finai." + n)) ?? si; } catch { return si; } };
   const pon = (n, v) => localStorage.setItem("finai." + n, JSON.stringify(v));
   const ahora = () => { const f = new Date(); return `${iso(f)}T${dosd(f.getHours())}:${dosd(f.getMinutes())}:${dosd(f.getSeconds())}`; };
@@ -95,16 +171,59 @@ function descifra(hex, parte, b) {
     } catch { /* se avisa abajo */ }
     throw Error("Ese no es el código de FinAI. Cópialo de nuevo desde Mi plan.");
   }
-  async function baja(c) {
+  const API = c => `https://api.github.com/repos/${c.r}/contents/`, cab = (c, x) => ({ Authorization: "Bearer " + c.t, ...x });
+  const SIN_RED = () => Object.assign(Error("Sin internet. Ves la última copia."), { sinRed: true });
+  let etag = "", ultima = 0, enviando = false, negado = 0;
+  // Devuelve null si no hay una copia nueva.
+  async function baja(c, siempre) {
     let r;
-    try { r = await red(`https://api.github.com/repos/${c.r}/contents/copia.txt`, { cache: "no-store", headers: { Accept: "application/vnd.github.raw+json", Authorization: "Bearer " + c.t } }); }
-    catch { throw Object.assign(Error("Sin internet. Ves la última copia."), { sinRed: true }); }
-    if (r.status === 401) throw Error("Tu permiso de GitHub venció o no es válido. Crea otro y vuelve a conectar.");
+    try { r = await red(API(c) + "copia.txt", { cache: "no-store", headers: cab(c, { Accept: "application/vnd.github.raw+json", ...(etag && !siempre ? { "If-None-Match": etag } : {}) }) }); } catch { throw SIN_RED(); }
+    ultima = Date.now();
+    if (r.status === 304) return null;
+    if (r.status === 401) throw Error("Tu permiso de GitHub venció o no es válido. Toca «Cambiar permiso», abajo.");
     if (r.status === 403 || r.status === 404) throw Error("El permiso no llega a tu copia. Revisa que hayas marcado el repositorio finai-datos.");
     if (!r.ok) throw Error("GitHub no respondió. Prueba en unos minutos.");
     const t = await r.text(); let d;
     try { d = abrir(c.k, t); } catch { throw Error("La copia no se pudo abrir. Copia de nuevo el código desde tu PC."); }
+    etag = r.headers.get("ETag") || "";
     return [t, d];
+  }
+  const cola = () => lee("cola", []), b64 = b => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
+  // Envía todos los pendientes juntos. Si la PC no los confirma en 3 minutos, los vuelve a enviar: ella nunca aplica dos veces el mismo.
+  async function envia() {
+    const c = lee("conexion"), l = cola(), ids = l.map(x => x.id).join(), ya = lee("enviado", {});
+    if (!l.length || enviando || Date.now() - negado < 12e4 || (ya.ids === ids && Date.now() - ya.t < 18e4)) return;
+    enviando = true;
+    try {
+      const u = API(c) + "cambios.txt", texto = b64(cifra(c.k, "cambios", new TextEncoder().encode(JSON.stringify(l)), crypto.getRandomValues(new Uint8Array(16))));
+      for (let i = 0; i < 2; i++) {
+        let v, r;
+        try {
+          v = await red(u + "?ref=cambios", { cache: "no-store", headers: cab(c, { Accept: "application/vnd.github+json" }) });
+          const sha = v.ok ? (await v.json()).sha : undefined;
+          r = await red(u, { method: "PUT", headers: cab(c, { Accept: "application/vnd.github+json" }), body: JSON.stringify({ message: "Cambios", content: btoa(texto), branch: "cambios", sha }) });
+        } catch { throw SIN_RED(); }
+        if (r.ok) { pon("enviado", { ids, t: Date.now() }); pon("permiso", 1); return; }
+        if (r.status === 409 || r.status === 422) continue; // otro envío llegó primero
+        if (r.status === 401 || r.status === 403 || r.status === 404) { pon("permiso", 0); negado = Date.now(); }
+        return;
+      }
+    } finally { enviando = false; }
+  }
+  // Lo que la PC ya aplicó sale de la cola; si algo falló, se dice.
+  function confirma() {
+    const h = C.hechos || {}, l = cola(), mal = l.filter(x => h[x.id]);
+    if (l.some(x => x.id in h)) pon("cola", l.filter(x => !(x.id in h)));
+    if (mal.length && window.msg) setTimeout(() => window.msg("No se pudo aplicar un cambio: " + h[mal[0].id]), 600);
+  }
+  async function alDia(siempre) {
+    const n = await baja(lee("conexion"), siempre);
+    if (!n || n[1].creada < C.creada) return false;
+    pon("copia", n[0]); C = n[1]; confirma(); return true;
+  }
+  async function late() {
+    if (!C || document.hidden || !lee("conexion")) return;
+    try { await envia(); if ((cola().length || Date.now() - ultima > 6e4) && await alDia() && window.carga && !$("dlg").open) await window.carga(); } catch { /* sin internet: se intenta después */ }
   }
   // Un gasto marcado aquí deja de contarse cuando el banco lo avisa, cuando anotas otro saldo o a los 4 días.
   function vigentes(d, gastos) {
@@ -116,7 +235,29 @@ function descifra(hex, parte, b) {
       return !m;
     }).map(g => ({ ...g, k: 1 }));
   }
-  const h = () => ({ ...C.hoy, creada: C.creada, fecha: C.fecha }), gastos = () => vigentes(C, lee("gastos", []));
+  // Mientras la PC no confirma, un saldo o ingreso nuevo ya se usa para decir cuánto puedes gastar.
+  function h() {
+    const x = structuredClone(C.hoy), s = saldo(); x.creada = C.creada; x.fecha = C.fecha;
+    if (s && x.plan) { const m = s.estimado - s.antes; x.plan.libre += m; x.plan.manana += m; x.saldo_fecha = s.fecha; }
+    return x;
+  }
+  function saldo() {
+    const s = Object.values(C.datos)[0].saldo; if (!s) return null;
+    const r = { ...s, antes: s.estimado }; let hubo = false;
+    for (const x of cola()) { const c = centimos(x.d.monto); if (x.d.cuando) continue; if (x.u === "/api/saldo") { r.anotado = r.estimado = c; r.fecha = x.t; hubo = true; } else if (x.u === "/api/ingreso") { r.estimado += c; hubo = true; } }
+    return hubo ? r : null;
+  }
+  const gastos = () => { const x = h(); return vigentes({ ...C, hoy: x }, lee("gastos", [])); };
+  const plan0 = () => Object.values(C.datos)[0].plan;
+  function prepara(u, d) {
+    const cero = u === "/api/saldo" && /^0+(\.0{1,2})?$/.test(String(d.monto).trim());
+    if (["/api/saldo", "/api/ingreso", "/api/pago", "/api/limite", "/api/meta"].includes(u) && !cero && !centimos(d.monto)) throw Error("Escribe el monto así: 1234.50");
+    if (u === "/api/opciones" || u === "/api/empezar") {
+      const p = plan0(), o = CUENTAS.opciones(d, (p.anio || {}).perfil, p.meta, p.pagos.reduce((s, x) => s + x.centimos, 0), iso(new Date()));
+      if (u === "/api/empezar" && o.capacidad > 0 && !o.propio) throw Error("Elige cuánto quieres separar");
+      return o;
+    }
+  }
   const r = (x, s = 200) => new Response(JSON.stringify(x), { status: s });
   async function responde(u, o) {
     await espera;
@@ -124,9 +265,11 @@ function descifra(hex, parte, b) {
       const d = JSON.parse(o.body);
       if (u === "/api/gaste") { const c = centimos(d.monto); if (!c) return r({ error: "Revisa el monto" }, 400); pon("gastos", [...gastos().map(({ k, ...g }) => g), { t: ahora(), c, u: !!d.urgente }]); return r({ ok: true }); }
       if (u === "/api/deshacer") { pon("gastos", gastos().map(({ k, ...g }) => g).slice(0, -1)); return r({ ok: true }); }
-      if (u !== "/api/sync") return r({ error: "Esto se cambia en casa, en FinAI de tu PC." }, 400);
-      try { const [t, n] = await baja(lee("conexion")); if (n.creada >= C.creada) { C = n; pon("copia", t); } }
-      catch (e) { if (!e.sinRed) return r({ error: e.message }, 400); }
+      if (u === "/api/sync") { try { await envia(); await alDia(true); } catch (e) { if (!e.sinRed) return r({ error: e.message }, 400); } return r({ ok: true }); }
+      try { const o = prepara(u, d); if (u === "/api/opciones") return r({ ok: true, ...o }); } catch (e) { return r({ error: e.message }, 400); }
+      const id = Date.now().toString(36) + "-" + [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, "0")).join("");
+      pon("cola", [...cola(), { id, u, d, t: ahora() }]); FINAI.enviado = true;
+      setTimeout(late, 1200); // junta los cambios seguidos
       return r({ ok: true });
     }
     if (u === "/api/anual") return r(C.anual);
@@ -136,23 +279,34 @@ function descifra(hex, parte, b) {
     const g = gastos(), e = estado(h(), g, iso(new Date()));
     if (d.plan.por_dia != null && e.dias) Object.assign(d.plan, { dias: e.dias, libre: e.libre, por_dia: e.por_dia, hoy_queda: e.hoy_queda, atraso: e.atraso, base_hoy: e.base, tope_hoy: e.tope, gastado_hoy: e.llevas });
     if (e.vencido) Object.assign(d.plan, { por_dia: null, vencido: true });
-    return r(Object.assign(d, { copia: C.creada, sync: null, marcados: g.reduce((s, x) => s + x.c, 0) }));
+    const l = cola(), sd = saldo(); if (sd) d.saldo = sd;
+    for (const x of l) for (const m of d.movimientos) { if (x.u === "/api/marca" && m.id === x.d.id) m.marca = x.d.marca; if (x.u === "/api/categoria" && m.comercio === x.d.comercio) m.categoria = x.d.categoria; }
+    return r(Object.assign(d, { pendientes: l.length, permiso: lee("permiso", 1), copia: C.creada, sync: null, marcados: g.reduce((s, x) => s + x.c, 0) }));
+  }
+  function permiso() {
+    const c = lee("conexion"), f = document.createElement("form"), a = document.createElement("a"), q = new URLSearchParams({ name: "FinAI celular", description: "Leer y cambiar mi copia cifrada", target_name: c.r.split("/")[0], expires_in: 365, contents: "write" });
+    a.href = "https://github.com/settings/personal-access-tokens/new?" + q; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = "Crear el permiso en GitHub";
+    f.innerHTML = '<p class="n">En «Repository access» elige «Only select repositories» y marca solo finai-datos. Luego toca «Generate token» y cópialo.</p><label>Permiso nuevo<input type="password" autocomplete="off" required placeholder="github_pat_…"></label><p class="err" role="alert"></p><button class="b p">Guardar</button>';
+    f.prepend(a); const b = f.querySelector("button"), e = f.querySelector(".err");
+    f.onsubmit = async ev => { ev.preventDefault(); b.disabled = true; e.textContent = ""; try { const n = { ...c, t: f.querySelector("input").value.trim() }; await baja(n, true); pon("conexion", n); pon("permiso", 1); pon("enviado", {}); negado = 0; $("dlg").close(); await late(); await window.carga(); window.msg("Permiso guardado"); } catch (x) { e.textContent = x.message; } b.disabled = false; };
+    window.abre("Cambiar permiso", f);
   }
   function entra() { $("conecta").hidden = true; document.body.classList.remove("sin"); listo(); }
   function inicia() {
     const c = lee("conexion"), t = lee("copia");
-    $("salir").onclick = () => { if (confirm("¿Desconectar este celular? Se borra la copia guardada aquí.")) { ["conexion", "copia", "gastos"].forEach(n => localStorage.removeItem("finai." + n)); location.reload(); } };
+    $("salir").onclick = () => { if (confirm("¿Desconectar este celular? Se borra la copia guardada aquí.")) { ["conexion", "copia", "gastos", "cola", "enviado", "permiso"].forEach(n => localStorage.removeItem("finai." + n)); location.reload(); } };
+    $("cambia").onclick = permiso; setInterval(late, 2e4); document.addEventListener("visibilitychange", late); addEventListener("online", late);
     if (c && t) try { C = abrir(c.k, t); return entra(); } catch { /* se vuelve a conectar */ }
     $("conecta").hidden = false;
     $("cf").onsubmit = async ev => {
       ev.preventDefault(); const f = ev.target, b = f.querySelector("button"), e = $("ce"); b.disabled = true; e.textContent = "";
-      try { const j = codigo(f.c.value), n = { ...j, t: f.p.value.trim() }, [x, d] = await baja(n); pon("copia", x); pon("conexion", n); C = d; f.reset(); entra(); }
+      try { const j = codigo(f.c.value), n = { ...j, t: f.p.value.trim() }, [x, d] = await baja(n, true); pon("copia", x); pon("conexion", n); C = d; f.reset(); entra(); }
       catch (x) { e.textContent = x.sinRed ? "No hay internet. Conéctate e inténtalo otra vez." : x.message; }
       b.disabled = false;
     };
   }
-  window.fetch = (u, o) => typeof u === "string" && u.startsWith("/api/") ? responde(u, o) : red(u, o);
-  return { inicia };
+  window.fetch = (u, o) => typeof u === "string" && u.startsWith("/api/") ? responde(u, o) : pide(u, o);
+  return { inicia, permiso, enviado: false };
 })();
 FINAI.inicia();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
