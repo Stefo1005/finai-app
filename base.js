@@ -96,36 +96,51 @@ function centimos(t) {
 }
 // Pone al día la copia: pasan los días y se restan los gastos que marcaste en el iPhone.
 // `u`: fue urgente y no baja el tope. `k`: se cuenta aunque la copia sea más nueva, porque el banco no lo avisó.
+function aparta(ap, dinero, dias) { return Math.min(ap.total, Math.max(Math.floor(Math.max(dinero - Math.floor(ap.esencial * dias / 30), 0) / 100) * 100, ap.minimo)); }
+// Lo libre si hubiera `x` más (o menos) y faltaran `n` días; `n0` son los que faltaban en la copia.
+function libreCon(p, x, n, n0) { const ap = p.aparta; return p.libre + x + (ap ? aparta(ap, ap.dinero, n0) - aparta(ap, ap.dinero + x, n) : 0); }
 function estado(h, gastos, hoy) {
   if (!h.plan) return { falta: h.falta };
-  const p = h.plan, g = gastos.filter(x => x.k || x.t > h.creada), d = x => x.t.slice(0, 10), suma = f => g.filter(f).reduce((s, x) => s + x.c, 0);
-  const dias = entre(hoy, p.proximo_ingreso), libre = p.libre - suma(() => true), deHoy = suma(x => d(x) === hoy && !x.u);
+  const p = h.plan, ap = p.aparta, g = gastos.filter(x => x.k || x.t > h.creada), d = x => x.t.slice(0, 10), suma = f => g.filter(f).reduce((s, x) => s + x.c, 0);
+  const n0 = entre(h.fecha, p.proximo_ingreso), todo = suma(() => true), con = (x, n) => libreCon(p, x - todo, n, n0), dias = entre(hoy, p.proximo_ingreso), deHoy = suma(x => d(x) === hoy && !x.u);
   if (dias <= 0) return { vencido: true };
-  const alDia = (c, n) => Math.floor(Math.max(c, 0) / n / 100) * 100;
-  let base = alDia(p.manana - suma(x => d(x) < h.fecha || (d(x) === h.fecha && x.u)), entre(h.fecha, p.proximo_ingreso)), atraso = p.atraso, gastado = p.gastado_hoy + suma(x => d(x) === h.fecha && !x.u);
+  const alDia = (c, n) => Math.floor(Math.max(c, 0) / n / 100) * 100, libre = con(0, dias), antes = suma(x => d(x) < h.fecha || (d(x) === h.fecha && x.u));
+  let base = alDia(ap ? libreCon(p, ap.hoy - antes, n0, n0) : p.manana - antes, n0), atraso = p.atraso, gastado = p.gastado_hoy + suma(x => d(x) === h.fecha && !x.u);
   if (hoy > h.fecha) {
     atraso = Math.max(atraso + gastado - base, p.evitable_hoy, 0);
     for (let n = 1; n < entre(h.fecha, hoy); n++) {
-      const f = new Date(Date.parse(h.fecha + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
-      atraso = Math.max(atraso + suma(x => d(x) === f && !x.u) - alDia(p.libre - suma(x => d(x) < f || (d(x) === f && x.u)), entre(f, p.proximo_ingreso)), 0);
+      const f = new Date(Date.parse(h.fecha + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10), q = entre(f, p.proximo_ingreso);
+      atraso = Math.max(atraso + suma(x => d(x) === f && !x.u) - alDia(libreCon(p, -suma(x => d(x) < f || (d(x) === f && x.u)), q, n0), q), 0);
     }
-    base = alDia(libre + deHoy, dias); gastado = deHoy;
+    base = alDia(con(deHoy, dias), dias); gastado = deHoy;
   }
-  return { dias, libre, por_dia: alDia(libre, dias), hoy_queda: Math.floor(Math.max(Math.min(tope(base, atraso) - gastado, libre), 0) / 100) * 100, cobro: p.proximo_ingreso, gastado: deHoy, base, atraso, llevas: gastado, tope: tope(base, atraso) };
+  if (p.estricto === false) atraso = 0;
+  const mismo = hoy === h.fecha, corta = ap ? ap.total - aparta(ap, ap.dinero - todo + deHoy + (mismo ? ap.hoy : 0) + atraso, dias) : 0;
+  return { dias, libre, con, por_dia: alDia(libre, dias), hoy_queda: Math.floor(Math.max(Math.min(tope(base, atraso) - gastado, libre), 0) / 100) * 100, cobro: p.proximo_ingreso, gastado: deHoy, base, atraso, llevas: gastado, tope: tope(base, atraso),
+    corta, evitable: mismo ? p.evitable_hoy : 0, pendiente: p.estricto ? Math.max(atraso, atraso + gastado - base, mismo ? p.evitable_hoy : 0) : 0 };
 }
 // Lo pasado se descuenta, pero nunca más de la mitad.
 function tope(base, atraso) { return Math.max(base - atraso, Math.floor(base / 200) * 100); }
+// Lo mismo que anio.efecto: cuánto cambia el plan con una compra.
+function efecto(i, corta, antes, despues, hoy) {
+  const quita = despues - antes, plan = Math.max(i.total - corta - antes, 0), semanas = Math.max(Math.floor(entre(hoy, i.fecha) / 7), 1), m = i.meta;
+  const r = { fecha: i.fecha, plan, una: Math.max(i.total - corta - despues, 0), mes: Math.max(plan - quita * i.meses, 0), semana: Math.max(plan - quita * semanas, 0), meta: null };
+  if (m) { const [a, b] = [antes, despues].map(y => { const x = m.monto - m.junta + Math.min(corta, m.cuota) + y; return x >= 500 ? x : 0; }); r.meta = { nombre: m.nombre, antes: a, falta: b, meses: Math.ceil(b / m.al_mes) }; }
+  return r;
+}
 function puedo(h, gastos, texto, hoy) {
   const c = centimos(texto), e = estado(h, gastos, hoy);
   if (!c) return { respuesta: "falta", titulo: "Revisa el monto", detalle: "Escríbelo así: 50 o 12.50" };
   if (e.falta) return { respuesta: "falta", titulo: "Falta un dato", detalle: e.falta === "cobro" ? "Pon tu día de cobro en Mi plan." : "Anota cuánto tienes en tu cuenta." };
   if (e.vencido) return { respuesta: "falta", titulo: "Actualiza en casa", detalle: "Ya llegó tu día de cobro y falta saber si te pagaron." };
-  const libre = e.libre - c, siguen = e.dias - 1, despues = Math.floor(Math.max(libre, 0) / Math.max(siguen, 1) / 100) * 100, cobro = dia(e.cobro);
+  const siguen = e.dias - 1, libre = e.con(-c, e.dias), despues = Math.floor(Math.max(e.con(-c, siguen), 0) / Math.max(siguen, 1) / 100) * 100, deMas = e.atraso + e.llevas + c - e.base, manana = tope(despues, h.plan.estricto === false ? 0 : Math.max(deMas, e.evitable, 0)), cobro = dia(e.cobro), i = h.plan.impacto, frena = e.hoy_queda ? `No pases de ${soles(e.hoy_queda)} hoy. ` : "Hoy ya llegaste a tu tope. ";
   let r;
   if (c <= e.hoy_queda) r = { respuesta: "si", titulo: "Sí puedes", detalle: e.hoy_queda > c ? `Hoy todavía te quedarían ${soles(e.hoy_queda - c)}.` : "Con esto usas todo lo de hoy." };
-  else if (libre < 0) r = { respuesta: "no", titulo: "Mejor no", detalle: `Te faltarían ${soles(-libre)} para llegar al ${cobro} con tus pagos cubiertos.` };
-  else if (siguen && despues < e.por_dia / 2) r = { respuesta: "no", titulo: "Mejor no", detalle: `Te quedarían solo ${soles(despues)} al día hasta el ${cobro}. Ahora son ${soles(e.por_dia)}.` };
-  else r = { respuesta: "ajusta", titulo: "Sí, pero ajusta", detalle: `Es ${soles(c - e.hoy_queda)} más que lo de hoy. ` + (siguen ? `Mañana tu tope bajaría a ${soles(tope(despues, Math.max(e.atraso + e.llevas + c - e.base, 0)))}. En promedio serían ${soles(despues)} al día hasta el ${cobro}.` : `Después tendrías ${soles(libre)} hasta cobrar mañana.`) };
+  else if (libre < 0) r = { respuesta: "no", titulo: "No te alcanza", detalle: `${frena}Te faltarían ${soles(-libre)} para llegar al ${cobro} con tus pagos cubiertos.` };
+  else if (siguen && i && e.por_dia >= i.dia && despues < i.dia) r = { respuesta: "no", titulo: "Mejor no", detalle: `${frena}Te quedarían ${soles(despues)} al día hasta el ${cobro}, y lo necesario te cuesta unos ${soles(i.dia)}.` };
+  else if (siguen && despues < e.por_dia / 2) r = { respuesta: "no", titulo: "Mejor no", detalle: `${frena}Te quedarían solo ${soles(despues)} al día hasta el ${cobro}. Ahora son ${soles(e.por_dia)}.` };
+  else r = { respuesta: "ajusta", titulo: `Te pasas por ${soles(c - e.hoy_queda)}`, detalle: frena + (siguen ? `Si sigues, mañana tu tope sería ${soles(manana)}.` : `Si sigues, tendrías ${soles(libre)} hasta cobrar mañana.`) };
+  if (c > e.hoy_queda) r.efecto = i ? efecto(i, e.corta, e.pendiente, Math.max(e.pendiente, deMas), hoy) : null;
   if (h.saldo_fecha && entre(h.saldo_fecha, hoy) > 10) r.detalle += ` Ojo: tu saldo es del ${dia(h.saldo_fecha)}.`;
   return r;
 }
@@ -249,7 +264,7 @@ function descifra(hex, parte, b) {
   // Mientras la PC no confirma, un saldo o ingreso nuevo ya se usa para decir cuánto puedes gastar.
   function h() {
     const x = structuredClone(C.hoy), s = saldo(); x.creada = C.creada; x.fecha = C.fecha;
-    if (s && x.plan) { const m = s.estimado - s.antes; x.plan.libre += m; x.plan.manana += m; x.saldo_fecha = s.fecha; }
+    if (s && x.plan) { const m = s.estimado - s.antes; const n = entre(x.fecha, x.plan.proximo_ingreso); x.plan.libre = libreCon(x.plan, m, n, n); x.plan.manana += m; if (x.plan.aparta) x.plan.aparta.dinero += m; x.saldo_fecha = s.fecha; }
     return x;
   }
   function saldo() {
@@ -290,6 +305,7 @@ function descifra(hex, parte, b) {
     if (!d) return r({ error: "Ese mes se ve en casa. En Últimos 12 meses tienes el resumen." }, 400);
     const g = gastos(), e = estado(h(), g, iso(new Date()));
     if (d.plan.por_dia != null && e.dias) Object.assign(d.plan, { dias: e.dias, libre: e.libre, por_dia: e.por_dia, hoy_queda: e.hoy_queda, atraso: e.atraso, base_hoy: e.base, tope_hoy: e.tope, gastado_hoy: e.llevas });
+    const y = (d.plan.anio || {}).proyeccion; if (y && e.dias && C.hoy.plan.estricto) { const total = d.plan.anio.total - e.corta; Object.assign(y, { total, con_ideas: y.con_ideas - y.total + total, pendiente: e.pendiente, hoy: Math.max(total - e.pendiente, 0), repite: Math.max(total - e.pendiente * d.plan.anio.cobros, 0) }); }
     if (e.vencido) Object.assign(d.plan, { por_dia: null, vencido: true });
     const l = cola(), sd = saldo(); if (sd) d.saldo = sd; for (const x of l) if (x.u === "/api/bancos") d.bancos = x.d.bancos; else if (x.u === "/api/efectivo" && !x.d.cuando) d.efectivo = { sacado: 0, desde: x.t, tenia: centimos(x.d.monto), ultimo: { fecha: x.t, queda: centimos(x.d.monto), tenia: (d.efectivo || {}).tenia ?? centimos(x.d.monto), desde: (d.efectivo || {}).desde || x.t } };
     for (const x of l) for (const m of d.movimientos) { if (x.u === "/api/marca" && m.id === x.d.id) m.marca = x.d.marca; if (x.u === "/api/categoria" && m.comercio === x.d.comercio) m.categoria = x.d.categoria; }
