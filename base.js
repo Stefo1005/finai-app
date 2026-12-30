@@ -4,7 +4,7 @@ window.DEMO = 1; window.APP = 1;
 // Las cuentas de finai/inicio.py y finai/anio.py, para armar el plan sin esperar a la PC. Una prueba exige que den lo mismo.
 const CUENTAS = (() => {
   const piso = (a, b) => Math.floor(a / b), techo = (a, b) => Math.ceil(a / b), sol = c => Math.floor(Math.max(c, 0) / 100) * 100, falla = t => { throw Error(t); };
-  const VACIO = { esencial: 0, emergencia: 0, emergencia_aqui: false, deuda: 0, minimo: 0, varia: false, julio: 0, diciembre: 0, aumento: 0, aumento_desde: "", objetivo: "meta", ahorro: 0, ahorrado: 0, desde: "" };
+  const VACIO = { esencial: 0, emergencia: 0, emergencia_aqui: false, deuda: 0, minimo: 0, varia: false, julio: 0, diciembre: 0, aumento: 0, aumento_desde: "", objetivo: "meta", ahorro: 0, ahorrado: 0, desde: "", esencial_auto: false };
   const plata = v => { const s = String(v ?? "").trim(); if (!s) return 0; if (!/^(S\/\.?\s*)?(\d{1,3}(,\d{3})+|\d{1,9})(\.\d{1,2})?$/.test(s)) falla("Escribe el monto así: 1234.50"); return Math.round(+s.replace(/^S\/\.?\s*/, "").replace(/,/g, "") * 100); };
   const ult = (a, m) => new Date(Date.UTC(a, m, 0)).getUTCDate(), txt = d => d.toISOString().slice(0, 10), F = t => new Date(t + "T00:00:00Z"), DIA = 864e5;
   const existe = t => /^\d{4}-\d{2}-\d{2}$/.test(t) && !isNaN(F(t)) && txt(F(t)) === t;
@@ -244,7 +244,7 @@ function descifra(hex, parte, b) {
   function saldo() {
     const s = Object.values(C.datos)[0].saldo; if (!s) return null;
     const r = { ...s, antes: s.estimado }; let hubo = false;
-    for (const x of cola()) { const c = centimos(x.d.monto); if (x.d.cuando) continue; if (x.u === "/api/saldo") { r.anotado = r.estimado = c; r.fecha = x.t; hubo = true; } else if (x.u === "/api/ingreso") { r.estimado += c; hubo = true; } }
+    for (const x of cola()) { const c = centimos(x.d.monto) + centimos(x.d.interbank || 0); if (x.d.cuando) continue; if (x.u === "/api/saldo") { r.anotado = r.estimado = c; r.fecha = x.t; r.bancos = x.d.interbank ? ["BCP", "Interbank"] : ["BCP"]; hubo = true; } else if (x.u === "/api/ingreso") { r.estimado += c; hubo = true; } }
     return hubo ? r : null;
   }
   const gastos = () => { const x = h(); return vigentes({ ...C, hoy: x }, lee("gastos", [])); };
@@ -252,6 +252,7 @@ function descifra(hex, parte, b) {
   function prepara(u, d) {
     const cero = u === "/api/saldo" && /^0+(\.0{1,2})?$/.test(String(d.monto).trim());
     if (["/api/saldo", "/api/ingreso", "/api/pago", "/api/limite", "/api/meta"].includes(u) && !cero && !centimos(d.monto)) throw Error("Escribe el monto así: 1234.50");
+    if (d.interbank && !/^0+(\.0{1,2})?$/.test(d.interbank.trim()) && !centimos(d.interbank)) throw Error("Escribe el monto de Interbank así: 1234.50");
     if (u === "/api/opciones" || u === "/api/empezar") {
       const p = plan0(), o = CUENTAS.opciones(d, (p.anio || {}).perfil, p.meta, p.pagos.reduce((s, x) => s + x.centimos, 0), iso(new Date()));
       if (u === "/api/empezar" && o.capacidad > 0 && !o.propio) throw Error("Elige cuánto quieres separar");
