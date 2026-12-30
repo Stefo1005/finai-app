@@ -16,21 +16,25 @@ const CUENTAS = (() => {
   }
   function repartir(ingreso, fijos, p, falta, cobros, porMes, extra) {
     const necesario = fijos + p.esencial, minimo = p.deuda ? Math.min(p.minimo, p.deuda) : 0, capacidad = ingreso - necesario - minimo, completo = necesario * (p.varia ? 6 : 3);
-    const r = { ingreso, fijos, minimo, capacidad, fondo: completo, emergencia: 0, deuda_extra: 0, meta: 0 }, bolsa = p.ahorro ? Math.min(p.ahorro, Math.max(capacidad, 0)) : capacidad;
-    r.necesita = cobros ? techo(Math.max(falta - (p.deuda ? 0 : extra), 0) * porMes, cobros) : 0;
-    if (capacidad <= 0) return { ...r, estado: "deficit" };
+    const r = { ingreso, fijos, esencial: p.esencial, minimo, capacidad, colchon: necesario, fondo: completo, emergencia: 0, deuda_extra: 0, meta: 0, alternativas: null }, bolsa = p.ahorro ? Math.min(p.ahorro, Math.max(capacidad, 0)) : capacidad;
+    if (p.deuda) extra = 0;
+    const necesita = x => cobros ? techo(Math.max(falta - x, 0) * porMes, cobros) : 0, cierra = estado => ({ ...r, estado, margen: capacidad - r.meta - r.emergencia - r.deuda_extra });
+    r.necesita = necesita(extra); r.sin_extra = necesita(0);
+    if (capacidad <= 0) return cierra("deficit");
     if (p.deuda) {
       r.emergencia = sol(Math.min(bolsa / 4, Math.max(necesario - p.emergencia, 0)));
       r.deuda_extra = sol(Math.min(bolsa - r.emergencia, Math.max(p.deuda - minimo, 0)));
-      return { ...r, estado: "deuda" };
+      if (falta) { const meses = techo(p.deuda, minimo + r.deuda_extra || 1), luego = sol((bolsa + minimo) * .75); r.alternativas = { meses_deuda: meses, luego, meses: luego ? meses + techo(falta, luego) : null }; }
+      return cierra("deuda");
     }
-    const fondo = Math.max(completo - p.emergencia, 0), alcanza = r.necesita <= bolsa;
+    const fondo = Math.max(completo - p.emergencia, 0); let alcanza = r.necesita <= bolsa;
     r.meta = alcanza ? r.necesita : sol(bolsa * .75);
     if (p.ahorro) {
       if (p.objetivo === "fondo") { r.emergencia = sol(Math.min(bolsa, fondo)); r.meta = Math.min(r.meta, bolsa - r.emergencia); } else r.emergencia = sol(Math.min(bolsa - r.meta, fondo));
-      r.meta = Math.min(bolsa - r.emergencia, falta || bolsa);
+      r.meta = Math.min(bolsa - r.emergencia, falta || bolsa); alcanza = r.meta >= r.necesita;
     } else r.emergencia = sol(Math.min(falta ? r.meta : capacidad / 2, (capacidad - r.meta) / 2, fondo));
-    return { ...r, estado: "ok" };
+    if (!alcanza) r.alternativas = { meses: r.meta ? techo(Math.max(falta - extra, 0), r.meta) : null, monto: piso(r.meta * cobros, porMes) + extra, gasto: r.necesita - r.meta };
+    return cierra(!alcanza ? "no_alcanza" : capacidad - r.meta - r.emergencia < ingreso * .1 ? "justo" : "holgado");
   }
   function proyecta(r, p, n, cobros, extra, ahorrado) {
     let deuda = p.deuda, fondo = p.emergencia, total = ahorrado + p.emergencia + extra; const a = k => piso(r[k], n), pago = a("minimo") + a("deuda_extra");
@@ -39,6 +43,13 @@ const CUENTAS = (() => {
       const e = p.ahorro ? a("emergencia") : Math.min(a("emergencia"), Math.max(r.fondo - fondo, 0)); fondo += e; total += pago - x + a("meta") + e;
     }
     return total;
+  }
+  const extras = (p, hoy, fin) => { let x = 0; for (let a = +hoy.slice(0, 4); a <= +fin.slice(0, 4); a++) for (const [k, f] of [["julio", a + "-07-15"], ["diciembre", a + "-12-15"]]) if (hoy < f && f <= fin) x += piso(p[k], 2); return x; };
+  // Lo mismo que anio.cuentas: el plan completo, para usarlo sin la PC.
+  function cuentas(p, m, sueldo, dias, fijos, hoy, separado) {
+    const fin = m ? m.fecha : finDeAnio(hoy), n = dias.length, cobros = Math.max(partes(dias, hoy, fin) - (separado ? 1 : 0), 1);
+    let extra = extras(p, hoy, fin); const r = repartir(sueldo * n, fijos, p, m && fin > hoy ? Math.max(m.monto - m.ahorrado, 0) : 0, cobros, n, extra); if (p.deuda || r.estado === "deficit") extra = 0;
+    return { ...r, extra, cobros, por_mes: n, fin, total: proyecta(r, p, n, cobros, extra, m ? m.ahorrado : p.ahorrado) };
   }
   function opciones(d, antes, meta, fijos, hoy) {
     const dias = [...new Set((d.dias || []).filter(x => String(x).trim()).map(x => { const n = +x; if (!Number.isInteger(n) || n < 1 || n > 31) falla("El día debe estar entre 1 y 31"); return n; }))].sort((a, b) => a - b);
@@ -57,7 +68,7 @@ const CUENTAS = (() => {
       m = { monto, ahorrado: plata(d.ahorrado), fecha: f };
     }
     const fin = m ? m.fecha : finDeAnio(hoy), vencida = fin <= hoy, falta = m ? Math.max(m.monto - m.ahorrado, 0) : 0, n = dias.length, cobros = partes(dias, hoy, fin);
-    let extra = 0; for (let a = +hoy.slice(0, 4); a <= +fin.slice(0, 4); a++) for (const [k, f] of [["julio", a + "-07-15"], ["diciembre", a + "-12-15"]]) if (hoy < f && f <= fin) extra += piso(p[k], 2);
+    const extra = extras(p, hoy, fin);
     const con = c => { const z = { ...p, ahorro: c }, r = repartir(sueldo * n, fijos, z, vencida ? 0 : falta, cobros, n, extra); return { ...r, total: proyecta(r, z, n, cobros, p.deuda || r.estado === "deficit" ? 0 : extra, m ? m.ahorrado : p.ahorrado) }; };
     const r = con(0), cap = r.capacidad, fila = c => { const x = con(c); return { monto: c, total: x.total, llega: !falta || (!p.deuda && x.meta >= x.necesita) }; };
     const s = { ingreso: r.ingreso, fijos, esencial: p.esencial, minimo: r.minimo, capacidad: cap, necesita: r.necesita, comun: piso(r.ingreso, 500) * 100, fin, deuda: !!p.deuda, lista: [], propio: null };
@@ -68,7 +79,7 @@ const CUENTAS = (() => {
     }
     return s;
   }
-  return { opciones };
+  return { opciones, cuentas, plata, VACIO };
 })();
 
 const FINAI = (() => {
