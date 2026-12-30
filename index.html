@@ -1,0 +1,100 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'"><meta name="referrer" content="no-referrer"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icono-180.png"><link rel="icon" href="icono-192.png"><meta name="apple-mobile-web-app-title" content="FinAI"><meta name="theme-color" content="#F8F7F2"><title>FinAI</title>
+<style>
+:root{color-scheme:light;--verde:#183D30;--suave:#E8F0E9;--marfil:#F8F7F2;--ambar:#D8A84E;--ambar2:#FBF3E1;--petroleo:#263746;--borde:#dfe3df;--t2:#56635c;--barra:#3b7a61;--mal:#9b2c1f}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html{font-size:16px}html.simple{font-size:19px}
+body{margin:0;background:var(--marfil);color:var(--petroleo);font-family:Inter,Manrope,system-ui,"Segoe UI",sans-serif;line-height:1.45;padding-bottom:calc(6rem + env(safe-area-inset-bottom))}
+main,.cab{max-width:540px;margin:auto;padding:0 20px}
+.cab{display:flex;align-items:center;gap:8px;padding-top:20px;padding-bottom:12px}.cab h1{font-size:1.5rem;margin:0 auto 0 0;color:var(--verde);letter-spacing:-.02em}
+h2{font-size:1.125rem;margin:0;color:var(--verde)}p{margin:0}
+.t{background:#fff;border:1px solid var(--borde);border-radius:20px;padding:18px;margin-bottom:12px}
+.t.v{background:var(--verde);border-color:var(--verde);color:#fff}.t.s{background:var(--suave);border-color:var(--suave)}.t.a{background:var(--ambar2);border-color:var(--ambar)}
+.fila{display:flex;justify-content:space-between;align-items:center;gap:12px}.n{color:var(--t2);font-size:.875rem}.v .n{color:#d5e3db}
+.g{font-size:2.25rem;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.2;margin:4px 0;color:inherit}.m{font-size:1.5rem}
+.et{font-size:.8125rem;font-weight:600;padding:3px 9px;border-radius:99px;background:var(--suave);color:var(--verde);white-space:nowrap}.v .et{background:#2d5747;color:#fff}.a .et{background:#fff;color:#694708}
+button,input,select{font:inherit;color:inherit}
+.b{min-height:3rem;border-radius:14px;border:1px solid var(--verde);background:#fff;color:var(--verde);font-weight:600;padding:.5rem 1rem;cursor:pointer}.b.p{background:var(--verde);color:#fff}.b.i{border-color:var(--borde)}.b:disabled{opacity:.5;cursor:wait}
+.v .b{border-color:#fff}.l{background:none;border:0;padding:.6rem 0;min-height:2.75rem;color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}
+:focus-visible{outline:3px solid var(--ambar);outline-offset:2px}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}.dos .t{margin:0}.simple .dos{grid-template-columns:1fr}
+.mv{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--borde)}.mv:first-child{border:0}.mv>div{flex:1;min-width:0}.mv strong{display:block;font-weight:600;overflow-wrap:anywhere}
+.num{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}.mas{color:#1d6b47}
+.mv select,.mv .b{min-height:2.75rem;max-width:11rem;border:1px solid var(--borde);border-radius:10px;background:#fff;padding:4px 8px;font-size:.875rem;font-weight:500;margin-top:6px}
+.barra{padding:7px 0}.barra i{display:block;height:9px;background:var(--barra);border-radius:0 4px 4px 0;margin-top:4px;min-width:3px}
+nav{position:fixed;inset:auto 0 0;background:#fff;border-top:1px solid var(--borde);padding-bottom:env(safe-area-inset-bottom)}nav div{max-width:540px;margin:auto;display:grid;grid-template-columns:repeat(3,1fr)}
+nav button{min-height:4.5rem;border:0;background:none;color:var(--t2);font-size:.8125rem;font-weight:600;cursor:pointer;display:grid;place-items:center;align-content:center;gap:3px}nav button[aria-current]{color:var(--verde)}nav button[aria-current] svg{background:var(--suave);border-radius:99px}
+svg{width:3.2rem;height:1.75rem;padding:3px 0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+dialog{border:0;border-radius:24px;padding:24px;width:min(440px,calc(100vw - 32px));max-height:88vh;color:inherit;background:#fff}dialog::backdrop{background:#183d3088}
+form{display:grid;gap:14px;margin-top:14px}label{display:grid;gap:5px;font-weight:600;font-size:.9375rem}input,form select{width:100%;min-height:3rem;border:1px solid #89958e;border-radius:12px;padding:8px 14px;background:#fff;font-size:1rem}
+input.gr{font-size:2rem;font-weight:700;min-height:4rem}.err{color:var(--mal);font-weight:600}.err:empty{display:none}
+dl{display:grid;grid-template-columns:1fr auto;gap:8px 12px;margin:14px 0}dd{margin:0}dl .tot{font-weight:700;border-top:1px solid var(--borde);padding-top:8px}
+.col{display:flex;align-items:flex-end;gap:2px;height:150px;margin-top:14px;border-bottom:1px solid var(--borde)}.col button{flex:1;min-width:0;height:100%;padding:0;border:0;background:none;display:flex;align-items:flex-end;justify-content:center;cursor:pointer}.col i{width:min(24px,72%);background:var(--barra);border-radius:4px 4px 0 0;min-height:2px}.col .pa i{background:none;border:1.5px dashed var(--barra);border-bottom:0}.col button:hover,.col [aria-pressed=true]{background:var(--suave)}
+.ejes{display:flex;gap:2px}.ejes b{font-weight:400}#yv{white-space:nowrap}.ejes span{flex:1;min-width:0;text-align:center;font-size:.75rem;color:var(--t2)}
+table{width:100%;border-collapse:collapse;font-size:.875rem}th,td{text-align:right;padding:8px 0;border-top:1px solid var(--borde);font-weight:400}th:first-child{text-align:left}thead th{color:var(--t2);border:0}summary{min-height:2.75rem;display:flex;align-items:center;cursor:pointer;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--suave);border-radius:16px;padding:4px;margin-bottom:12px}.seg button{min-height:2.75rem;border:0;border-radius:12px;background:none;font-weight:600;color:var(--t2);cursor:pointer}.seg [aria-pressed=true]{background:#fff;color:var(--verde)}
+.et.justo,.et.deuda{background:var(--ambar2);color:#694708}.et.no_alcanza,.et.deficit{background:#fbece9;color:var(--mal)}.xl{font-size:3.25rem;line-height:1.1}#fq{margin-top:16px;gap:10px}#fq label{font-size:1.0625rem}.pq{display:flex;align-items:center;gap:10px;background:#fff;color:var(--petroleo);border-radius:18px;padding:6px 6px 6px 18px;font-size:1.5rem;font-weight:700}.pq:focus-within{outline:3px solid var(--ambar)}.pq input{border:0;padding:0;flex:1;min-width:0;font-size:1.75rem;font-weight:700;outline:0;background:none}.pq .b{background:var(--ambar);border-color:var(--ambar);color:#2b2108;border-radius:14px;padding:.5rem 1.3rem;font-size:1.0625rem}
+.ch{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ch button{min-height:2.75rem;border-radius:99px;border:1px solid #5f8474;background:none;color:#fff;font-weight:600;cursor:pointer}
+.re{display:flex;gap:14px;align-items:center;margin-top:14px;padding:16px;border-radius:18px;background:#fff;color:var(--petroleo)}.re strong{display:block;font-size:1.625rem;line-height:1.2;letter-spacing:-.02em}.re svg{flex:none;width:3.25rem;height:3.25rem;padding:.7rem;border-radius:99px;background:#1d6b47;color:#fff;stroke-width:3}.re.si strong{color:#1d6b47}.re.ajusta,.re.falta{background:var(--ambar2)}.re.ajusta svg,.re.falta svg{background:var(--ambar);color:#2b2108}.re.ajusta strong,.re.falta strong{color:#694708}.re.no{background:#fbece9}.re.no svg{background:var(--mal)}.re.no strong{color:var(--mal)}
+.lm{padding:12px 0;border-top:1px solid var(--borde)}.lm:first-of-type{border:0}.cerca .barra i{background:var(--ambar)}.pasado .barra i{background:var(--mal)}.pasado .num{color:var(--mal)}.lm .barra{background:none}#accion select{min-height:3rem;flex:1;min-width:0;border-radius:14px;border:1px solid var(--ambar);background:#fff;padding:4px 10px}ol{margin:12px 0;padding-left:22px}ol li{margin:8px 0}#dc>textarea{width:100%;font:.75rem monospace;border:1px solid #89958e;border-radius:12px;padding:8px}
+@media(prefers-reduced-motion:no-preference){.re{animation:s .2s ease-out}}
+.op{display:grid;gap:10px;margin-top:14px}.op button{display:block;width:100%;text-align:left;border:2px solid var(--borde);border-radius:16px;background:#fff;padding:14px 16px;cursor:pointer;min-height:3.5rem}.op button strong{display:block}.op button[aria-pressed=true]{border-color:var(--verde);background:var(--suave)}.op .fila{align-items:baseline}
+.pasos{display:flex;gap:6px;margin:12px 0 14px}.pasos i{flex:1;height:5px;border-radius:9px;background:var(--borde)}.pasos i.ya{background:var(--barra)}.mk{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.mk button{min-height:2.75rem;border:1px solid var(--borde);border-radius:99px;background:#fff;padding:4px 14px;font-size:.875rem;font-weight:500;cursor:pointer}.mk button[aria-pressed=true]{background:var(--suave);border-color:var(--verde);font-weight:600}
+.copia .ed,.copia .mk:not(.g2),.copia .mv select{display:none!important}.hu{color:transparent;background:#e3e8e3;border-radius:8px}ul{margin:8px 0;padding-left:20px}
+#msg{position:fixed;bottom:calc(5.5rem + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--petroleo);color:#fff;padding:12px 18px;border-radius:14px;width:max-content;max-width:88vw}
+.simple .nrm{display:none}html:not(.simple) .smp{display:none}
+@media(max-width:380px){.dos{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:no-preference){dialog[open]{animation:s .18s ease-out}@keyframes s{from{transform:translateY(16px);opacity:0}}}
+.cab{padding-top:calc(20px + env(safe-area-inset-top))}body.sin>main:not(#conecta),body.sin>nav,body.sin #modo{display:none}</style></head><body class="sin">
+<div class="cab"><h1>FinAI</h1><button class="b i" id="modo" aria-pressed="false">Letra grande</button></div>
+<main id="conecta" hidden><section class="t"><h2>Conecta tus datos</h2><p class="n">Solo se hace una vez. Tus datos se abren en este celular; aquí no hay contraseña de tu banco ni de tu correo.</p>
+<form id="cf"><label>Código de conexión<input name="c" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="finai1…"></label><p class="n">En FinAI de tu PC: Mi plan, «Conectar mi celular».</p>
+<label>Permiso de GitHub<input name="p" type="password" autocomplete="off" required placeholder="github_pat_…"></label><p class="n">Solo de lectura y solo para finai-datos. Los pasos están en esa misma pantalla.</p>
+<p class="err" id="ce" role="alert"></p><button class="b p">Conectar</button></form></section>
+<section class="t s"><h2>¿La abriste en Safari?</h2><p>Primero toca Compartir y «Agregar a inicio». Conéctala desde el ícono nuevo, porque Safari guarda sus datos aparte.</p></section></main>
+<main>
+<div id="avisos"></div>
+<div id="v-inicio">
+ <section class="t v" id="puedo"><div class="fila"><span>Hoy puedes gastar</span><span class="et" id="et2">Estimado</span></div><p class="g xl hu" id="dia">S/ 00</p><p class="n" id="dia-n"></p>
+  <form id="fq" hidden><label for="q">¿Puedo gastar…?</label><div class="pq"><span aria-hidden="true">S/</span><input id="q" inputmode="decimal" placeholder="0" autocomplete="off" maxlength="12" enterkeyhint="go"><button class="b">Ver</button></div><div class="ch" id="ch"></div></form>
+  <div id="resp" role="status" hidden></div><button class="l" id="dia-b"></button></section>
+ <section class="t a" id="accion" hidden></section>
+ <section class="t s" id="proy" hidden></section>
+ <section class="t"><div class="fila"><span class="nrm">Tu plata disponible</span><span class="smp">Tienes más o menos</span><span class="et" id="et1">Estimado</span></div><p class="g m hu" id="tengo">S/ 0,000.00</p><p class="n" id="tengo-n"></p><button class="b ed" id="anotar" style="margin-top:12px;width:100%">Anotar cuánto tengo</button></section>
+ <section class="t" id="lim-i" hidden></section>
+ <section class="t" id="meta-i" hidden></section>
+ <div class="dos nrm"><section class="t"><p class="n">Gastos avisados</p><p class="g m" id="gav"></p><p class="n" id="gav-n"></p></section><section class="t"><p class="n">Ingresos</p><p class="g m" id="ing"></p><button class="l ed" data-ingreso style="padding:0">Anotar ingreso</button></section></div>
+ <section class="t" id="cuadra"></section>
+ <section class="t nrm" id="semana" hidden></section>
+ <button class="b smp" id="ver" style="width:100%;margin-bottom:12px">Ver en qué gasté</button><button class="b smp ed" data-ingreso style="width:100%;margin-bottom:12px">Anotar ingreso</button>
+ <section class="t nrm"><div class="fila"><h2>Lo último</h2><button class="l" id="todos">Ver todo</button></div><div id="rec"></div></section>
+</div>
+<div id="v-mov" hidden>
+ <div class="seg"><button id="p-mes">Por mes</button><button id="p-ano">Últimos 12 meses</button></div>
+ <div id="ano" hidden>
+  <section class="t"><div class="fila"><h2>Gasto por mes</h2><select id="yc" aria-label="Categoría del gráfico" style="min-height:2.75rem;max-width:55%;border-radius:10px;border:1px solid var(--borde);background:#fff;padding:4px 8px"></select></div><p class="g m" id="yt"></p><p class="n" id="yn"></p><div class="col" id="ycol"></div><div class="ejes" id="yeje" aria-hidden="true"></div><div class="fila" style="margin-top:8px"><span id="yl" role="status"></span><button class="l" id="yv">Ver el mes</button></div><p class="n" id="yp"></p><details><summary>Ver en tabla</summary><div id="ytab"></div></details></section>
+  <section class="t s"><h2>Lo que se repite</h2><p class="n">Calculado solo con los gastos que el banco avisó. Puede faltar una parte.</p><div id="ypat"></div></section>
+  <section class="t" id="ytr" hidden></section>
+  <section class="t"><h2>En qué gastaste</h2><p class="n">Toca una para ver sus meses.</p><div id="ycat" style="margin-top:8px"></div></section>
+ </div>
+ <div id="mes-v">
+ <div class="fila" style="margin-bottom:12px"><button class="b i" id="ant" aria-label="Mes anterior">‹</button><h2 id="mes"></h2><button class="b i" id="sig" aria-label="Mes siguiente">›</button></div>
+ <section class="t"><h2>En qué gastaste</h2><div id="barras" style="margin-top:8px"></div><p class="n" id="aparte"></p></section>
+ <section class="t s" id="ordenar" hidden></section>
+ <section class="t"><div class="fila"><h2>Movimientos</h2><select id="filtro" aria-label="Filtrar movimientos" style="min-height:2.75rem;border-radius:10px;border:1px solid var(--borde);background:#fff;padding:4px 8px"><option value="">Todos</option><option value="gasto">Gastos</option><option value="ingreso">Ingresos</option><option value="x">Sin categoría</option></select></div><div id="mv"></div></section>
+ </div>
+</div>
+<div id="v-plan" hidden>
+ <section class="t" id="anio" hidden></section>
+ <section class="t" id="meta-p"></section>
+ <section class="t s ed"><h2>¿Cuándo cobras?</h2><p class="n">Tu sueldo no se suma hasta que nos digas que ya te pagaron. Hoy repartimos solo la plata que tienes.</p><form id="fc"><label>¿Cada cuánto te pagan?<select name="v"><option value="1">Una vez al mes</option><option value="2">Dos veces al mes (quincena)</option></select></label><div class="dos" style="margin:0;align-items:end"><label><span id="fa">Día de pago</span><input name="a" type="number" min="1" max="31" required inputmode="numeric"></label><label id="fb">Segundo día<input name="b" type="number" min="1" max="31" inputmode="numeric"></label></div><label>¿Cuánto te llega cada vez?<input name="s" inputmode="decimal" placeholder="0.00" autocomplete="off"></label><button class="b p">Guardar</button></form><div id="normal"></div></section>
+ <section class="t"><h2>Límites del mes</h2><p class="n">Elige un máximo para lo que quieras cuidar. Te avisamos al llegar al 80 %. FinAI no bloquea pagos.</p><div id="lim"></div><button class="b ed" id="nlim" style="width:100%;margin-top:10px">Poner un límite</button></section>
+ <section class="t s" id="iph" hidden><h2>Llévala en tu iPhone</h2><p class="n">Un widget con lo que puedes gastar hoy. Funciona en la calle y se actualiza al volver a casa.</p><button class="b" id="biph" style="width:100%;margin-top:10px">Ponerla en mi iPhone</button></section>
+ <section class="t s" id="nub" hidden><h2>FinAI como app en tu celular</h2><p class="n">Con su propio ícono y sin abrir Scriptable. Funciona en la calle con la última copia, que va cifrada.</p><button class="b" id="bnub" style="width:100%;margin-top:10px">Conectar mi celular</button></section>
+ <section class="t"><h2>Pagos fijos</h2><p class="n">Los restamos al calcular cuánto podrías gastar. Tu dinero no se mueve.</p><div id="pagos"></div><div id="sugeridos"></div><button class="b ed" id="npago" style="width:100%;margin-top:10px">Agregar pago fijo</button></section>
+ <section class="t"><h2>Tus saldos anotados</h2><div id="saldos"></div></section>
+</div>
+<p class="n" id="pie" style="text-align:center"></p><p style="text-align:center"><button class="l" id="sync">Actualizar</button><br><button class="l" id="salir">Desconectar este celular</button></p>
+</main>
+<nav aria-label="Secciones"><div><button data-v="inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>Inicio</button><button data-v="mov"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Movimientos</button><button data-v="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 2v5M16 2v5"/></svg>Mi plan</button></div></nav>
+<dialog id="dlg" aria-labelledby="dt"><h2 id="dt"></h2><div id="dc"></div></dialog><div id="msg" role="status" hidden></div>
+<script src="base.js"></script><script src="app.js"></script></body></html>
