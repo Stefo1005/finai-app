@@ -5,7 +5,7 @@ window.DEMO = 1; window.APP = 1;
 const CUENTAS = (() => {
   const piso = (a, b) => Math.floor(a / b), techo = (a, b) => Math.ceil(a / b), sol = c => Math.floor(Math.max(c, 0) / 100) * 100, falla = t => { throw Error(t); };
   const VACIO = { esencial: 0, emergencia: 0, emergencia_aqui: false, deuda: 0, minimo: 0, varia: false, julio: 0, diciembre: 0, aumento: 0, aumento_desde: "", objetivo: "meta", ahorro: 0, ahorrado: 0, desde: "", esencial_auto: false };
-  const plata = v => { const s = String(v ?? "").trim(); if (!s) return 0; if (!/^(S\/\.?\s*)?(\d{1,3}(,\d{3})+|\d{1,9})(\.\d{1,2})?$/.test(s)) falla("Escribe el monto así: 1234.50"); return Math.round(+s.replace(/^S\/\.?\s*/, "").replace(/,/g, "") * 100); };
+  const plata = v => { const s = String(v ?? "").trim().replace(/^(S\/\.?\s*)?(\d+),(\d{1,2})$/, "$2.$3"); if (!s) return 0; if (!/^(S\/\.?\s*)?(\d{1,3}(,\d{3})+|\d{1,9})(\.\d{1,2})?$/.test(s)) falla("Escribe el monto así: 1234.50"); return Math.round(+s.replace(/^S\/\.?\s*/, "").replace(/,/g, "") * 100); };
   const ult = (a, m) => new Date(Date.UTC(a, m, 0)).getUTCDate(), txt = d => d.toISOString().slice(0, 10), F = t => new Date(t + "T00:00:00Z"), DIA = 864e5;
   const existe = t => /^\d{4}-\d{2}-\d{2}$/.test(t) && !isNaN(F(t)) && txt(F(t)) === t;
   function finDeAnio(hoy) { const a = +hoy.slice(0, 4), f = a + "-12-31"; return (F(f) - F(hoy)) / DIA >= 60 ? f : a + 1 + "-12-31"; }
@@ -54,6 +54,7 @@ const CUENTAS = (() => {
   function opciones(d, antes, meta, fijos, hoy) {
     const dias = [...new Set((d.dias || []).filter(x => String(x).trim()).map(x => { const n = +x; if (!Number.isInteger(n) || n < 1 || n > 31) falla("El día debe estar entre 1 y 31"); return n; }))].sort((a, b) => a - b);
     if (dias.length < 1 || dias.length > 2) falla("Escribe uno o dos días de cobro");
+    if (dias.length < (d.dias || []).filter(x => String(x).trim()).length) falla("Los dos días de cobro son iguales. Si es un solo pago, elige una vez al mes.");
     const sueldo = plata(d.sueldo); if (!sueldo) falla("Escribe cuánto te llega");
     const q = antes || VACIO, p = { ...q }; ["esencial", "emergencia", "deuda", "minimo", "julio", "diciembre", "aumento"].forEach(k => p[k] = plata(d[k]));
     if (!p.esencial) falla("Escribe cuánto gastas al mes en comida, transporte y lo necesario");
@@ -130,10 +131,10 @@ function efecto(i, corta, antes, despues, hoy) {
 }
 function puedo(h, gastos, texto, hoy) {
   const c = centimos(texto), e = estado(h, gastos, hoy);
-  if (!c) return { respuesta: "falta", titulo: "Revisa el monto", detalle: "Escríbelo así: 50 o 12.50" };
+  if (c < 100) return { respuesta: "falta", titulo: "Escribe un monto", detalle: "Solo el número, desde 1 sol. Por ejemplo: 50" };
   if (e.falta) return { respuesta: "falta", titulo: "Falta un dato", detalle: e.falta === "cobro" ? "Pon tu día de cobro en Mi plan." : "Anota cuánto tienes en tu cuenta." };
-  if (e.vencido) return { respuesta: "falta", titulo: "Actualiza en casa", detalle: "Ya llegó tu día de cobro y falta saber si te pagaron." };
-  const siguen = e.dias - 1, libre = e.con(-c, e.dias), despues = Math.floor(Math.max(e.con(-c, siguen), 0) / Math.max(siguen, 1) / 100) * 100, deMas = e.atraso + e.llevas + c - e.base, manana = tope(despues, h.plan.estricto === false ? 0 : Math.max(deMas, e.evitable, 0)), cobro = dia(e.cobro), i = h.plan.impacto, frena = e.hoy_queda ? `No pases de ${soles(e.hoy_queda)} hoy. ` : "Hoy ya llegaste a tu tope. ";
+  if (e.vencido) return { respuesta: "falta", titulo: "Anota cuánto tienes", detalle: "Ya llegó tu día de cobro y falta saber si te pagaron." };
+  const siguen = e.dias - 1, libre = e.con(-c, e.dias), despues = Math.floor(Math.max(e.con(-c, siguen), 0) / Math.max(siguen, 1) / 100) * 100, deMas = e.atraso + e.llevas + c - e.base, manana = tope(despues, h.plan.estricto === false ? 0 : Math.max(deMas, e.evitable, 0)), cobro = dia(e.cobro), i = h.plan.impacto, frena = e.hoy_queda ? `No pases de ${soles(e.hoy_queda)} hoy. ` : e.llevas ? "Hoy ya llegaste a tu tope. " : "Lo que tienes ya está comprometido. ";
   let r;
   if (c <= e.hoy_queda) r = { respuesta: "si", titulo: "Sí puedes", detalle: e.hoy_queda > c ? `Hoy todavía te quedarían ${soles(e.hoy_queda - c)}.` : "Con esto usas todo lo de hoy." };
   else if (libre < 0) r = { respuesta: "no", titulo: "No te alcanza", detalle: `${frena}Te faltarían ${soles(-libre)} para llegar al ${cobro} con tus pagos cubiertos.` };
@@ -185,7 +186,8 @@ function descifra(hex, parte, b) {
   const pide = window.fetch.bind(window), red = (u, o) => pide(u, { signal: AbortSignal.timeout(25000), ...o }), $ = i => document.getElementById(i);
   const lee = (n, si) => { try { return JSON.parse(localStorage.getItem("finai." + n)) ?? si; } catch { return si; } };
   const pon = (n, v) => localStorage.setItem("finai." + n, JSON.stringify(v));
-  const ahora = () => { const f = new Date(); return `${iso(f)}T${dosd(f.getHours())}:${dosd(f.getMinutes())}:${dosd(f.getSeconds())}`; };
+  // Siempre la hora de Lima (sin horario de verano), también de viaje: así coincide con la PC y con los avisos del banco.
+  const ahora = () => new Date(Date.now() - 18e6).toISOString().slice(0, 19), hoyL = () => ahora().slice(0, 10);
   const bytes = t => Uint8Array.from(atob(t.trim()), c => c.charCodeAt(0));
   const abrir = (k, t) => JSON.parse(new TextDecoder().decode(descifra(k, "nube", bytes(t))));
   let C = null, listo, espera = new Promise(r => listo = r);
@@ -214,6 +216,11 @@ function descifra(hex, parte, b) {
     etag = r.headers.get("ETag") || "";
     return [t, d];
   }
+  // El permiso solo debe abrir finai-datos. Si también abre el espacio del trabajo automático, quien lo robe podría llegar a tu correo.
+  async function soloDatos(c) {
+    let r; try { r = await red(`https://api.github.com/repos/${c.r.split("/")[0]}/finai-nube`, { cache: "no-store", headers: cab(c, { Accept: "application/vnd.github+json" }) }); } catch { throw SIN_RED(); }
+    if (r.ok) throw Error("Ese permiso abre más de lo necesario. Crea otro: en «Only select repositories» marca solo finai-datos.");
+  }
   const cola = () => lee("cola", []), b64 = b => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
   // Envía todos los pendientes juntos. Si la PC no los confirma en 3 minutos, los vuelve a enviar: ella nunca aplica dos veces el mismo.
   async function envia() {
@@ -240,7 +247,7 @@ function descifra(hex, parte, b) {
   function confirma() {
     const h = C.hechos || {}, l = cola(), mal = l.filter(x => h[x.id]);
     if (l.some(x => x.id in h)) pon("cola", l.filter(x => !(x.id in h)));
-    if (mal.length && window.msg) setTimeout(() => window.msg("No se pudo aplicar un cambio: " + h[mal[0].id]), 600);
+    if (mal.length) setTimeout(() => msg("No se pudo aplicar un cambio: " + h[mal[0].id]), 600);
   }
   async function alDia(siempre) {
     const n = await baja(lee("conexion"), siempre);
@@ -255,7 +262,7 @@ function descifra(hex, parte, b) {
   function vigentes(d, gastos) {
     const h = d.hoy, usados = new Set(), ms = Object.values(d.datos).flatMap(x => x.movimientos).filter(m => m.tipo === "gasto" && m.moneda === "PEN"), T = t => Date.parse(t + "Z");
     return gastos.filter(g => {
-      if (T(ahora()) - T(g.t) > 4 * 864e5 || (h.saldo_fecha && h.saldo_fecha >= g.t)) return false;
+      if ((g.i && g.i in (C.hechos || {})) || T(ahora()) - T(g.t) > 4 * 864e5 || (h.saldo_fecha && h.saldo_fecha >= g.t)) return false;
       const m = ms.find(m => !usados.has(m.id) && m.centimos === g.c && T(m.fecha) >= T(g.t) - 36e5 && T(m.fecha) <= T(g.t) + 1296e5);
       if (m) usados.add(m.id);
       return !m;
@@ -274,67 +281,129 @@ function descifra(hex, parte, b) {
     return hubo ? r : null;
   }
   const gastos = () => { const x = h(); return vigentes({ ...C, hoy: x }, lee("gastos", [])); };
+  // El número de fila puede cambiar entre la PC y la nube; esta marca no.
+  function conRef(u, d) {
+    const D = Object.values(C.datos), v = f => [...D.flatMap(f)].find(x => x.id === d.id), ms = () => v(x => x.movimientos) || (C.anual.transferencias || []).find(x => x.id === d.id);
+    const x = u === "/api/marca" || u === "/api/transferencia" || (u === "/api/borrar" && d.que !== "saldo") ? ms() : u === "/api/borrar" ? v(x => x.saldos) : u === "/api/borrar-pago" || u === "/api/pague" ? v(x => x.plan.pagos) : null;
+    return x && x.ref;
+  }
   const plan0 = () => Object.values(C.datos)[0].plan;
   function prepara(u, d) {
     const cero = t => /^0+(\.0{1,2})?$/.test(String(t).trim());
     if (u === "/api/saldo" || u === "/api/efectivo") { const l = [d.monto, d.interbank].filter(x => String(x || "").trim()); if (!l.length || l.some(x => !cero(x) && !centimos(x))) throw Error("Escribe el monto así: 1234.50"); }
     if (["/api/ingreso", "/api/pago", "/api/limite", "/api/meta"].includes(u) && !centimos(d.monto)) throw Error("Escribe el monto así: 1234.50");
     if (u === "/api/opciones" || u === "/api/empezar") {
-      const p = plan0(), o = CUENTAS.opciones(d, (p.anio || {}).perfil, p.meta, p.pagos.reduce((s, x) => s + x.centimos, 0), iso(new Date()));
+      const p = plan0(), o = CUENTAS.opciones(d, (p.anio || {}).perfil, p.meta, p.pagos.reduce((s, x) => s + (x.al_mes ?? x.centimos), 0), hoyL());
       if (u === "/api/empezar" && o.capacidad > 0 && !o.propio) throw Error("Elige cuánto quieres separar");
       return o;
     }
+  }
+  function encola(u, d) {
+    const id = Date.now().toString(36) + "-" + [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, "0")).join("");
+    pon("cola", [...cola(), { id, u, d, t: ahora() }]); setTimeout(late, 1200); // junta los cambios seguidos
+    return id;
+  }
+  const limpios = () => gastos().map(({ k, ...g }) => g);
+  // Se resta aquí al instante y también se manda: así los avisos y la PC lo saben.
+  function anotaGasto(d) {
+    const c = centimos(d.monto), t = d.cuando || ahora(), T = x => Date.parse(x + "Z"), s = saldo() || Object.values(C.datos)[0].saldo;
+    if (!c) throw Error("Escribe el monto así: 25.50");
+    d.n = Object.values(C.datos).flatMap(x => x.movimientos).filter(m => m.origen !== "Manual" && m.moneda === "PEN" && (m.tipo === "gasto" || m.tipo === "transferencia") && m.centimos === c && Math.abs(T(m.fecha) - T(t)) <= 1296e5).length;
+    const antes = limpios(), i = encola("/api/gasto", d);
+    if (!d.banco || !s || (s.bancos || ["BCP"]).includes(d.banco)) pon("gastos", [...antes, { t, c, u: !!d.urgente, i }]);
+  }
+  function deshace() {
+    const l = limpios(), g = l.pop(); pon("gastos", l); if (!g || !g.i) return;
+    if (cola().some(x => x.id === g.i) && !String(lee("enviado", {}).ids || "").includes(g.i)) return pon("cola", cola().filter(x => x.id !== g.i));
+    encola("/api/borrar", { que: "gasto", ref: [...sha(ascii("manual:" + g.i))].map(x => x.toString(16).padStart(2, "0")).join("").slice(0, 16) });
   }
   const r = (x, s = 200) => new Response(JSON.stringify(x), { status: s });
   async function responde(u, o) {
     await espera;
     if (o && o.body) {
       const d = JSON.parse(o.body);
-      if (u === "/api/gaste") { const c = centimos(d.monto); if (!c) return r({ error: "Revisa el monto" }, 400); pon("gastos", [...gastos().map(({ k, ...g }) => g), { t: ahora(), c, u: !!d.urgente }]); return r({ ok: true }); }
-      if (u === "/api/deshacer") { pon("gastos", gastos().map(({ k, ...g }) => g).slice(0, -1)); return r({ ok: true }); }
+      if (u === "/api/gasto") { try { anotaGasto(d); } catch (e) { return r({ error: e.message }, 400); } return r({ ok: true }); }
+      if (u === "/api/deshacer") { deshace(); return r({ ok: true }); }
       if (u === "/api/sync") { try { await envia(); await alDia(true); } catch (e) { if (!e.sinRed) return r({ error: e.message }, 400); } return r({ ok: true }); }
       try { const o = prepara(u, d); if (u === "/api/opciones") return r({ ok: true, ...o }); } catch (e) { return r({ error: e.message }, 400); }
-      const id = Date.now().toString(36) + "-" + [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, "0")).join("");
-      pon("cola", [...cola(), { id, u, d, t: ahora() }]); FINAI.enviado = true;
-      setTimeout(late, 1200); // junta los cambios seguidos
+      const f = conRef(u, d); if (f) d.ref = f;
+      encola(u, d); FINAI.enviado = true;
       return r({ ok: true });
     }
     if (u === "/api/anual") return r(C.anual);
-    if (u.startsWith("/api/puedo")) return r(puedo(h(), gastos(), decodeURIComponent(u.split("monto=")[1]), iso(new Date())));
-    const m = u.split("mes=")[1], k = Object.keys(C.datos).sort(), d = structuredClone(C.datos[m] || (m === iso(new Date()).slice(0, 7) ? C.datos[k[k.length - 1]] : null));
-    if (!d) return r({ error: "Ese mes se ve en casa. En Últimos 12 meses tienes el resumen." }, 400);
-    const g = gastos(), e = estado(h(), g, iso(new Date()));
+    if (u.startsWith("/api/puedo")) return r(puedo(h(), gastos(), decodeURIComponent(u.split("monto=")[1]), hoyL()));
+    const m = u.split("mes=")[1], k = Object.keys(C.datos).sort(), nuevo = !C.datos[m] && m === hoyL().slice(0, 7), d = structuredClone(C.datos[m] || (nuevo ? C.datos[k[k.length - 1]] : null));
+    if (!d) return r({ error: "En el celular solo están este mes y el anterior. En «Últimos 12 meses» tienes el resumen." }, 400);
+    // Empezó un mes y la copia es del anterior: lo de ese mes no es de este.
+    if (nuevo) Object.assign(d, { mes: m, movimientos: [], categorias: [], otros: null, dolares: 0, suma: { gasto: 0, devolucion: 0, ingreso: 0, transferencia: 0, retiro: 0 }, limites: d.limites.map(x => ({ ...x, gastado: 0, pct: 0, estado: "bien" })) });
+    const g = gastos(), e = estado(h(), g, hoyL());
     if (d.plan.por_dia != null && e.dias) Object.assign(d.plan, { dias: e.dias, libre: e.libre, por_dia: e.por_dia, hoy_queda: e.hoy_queda, atraso: e.atraso, base_hoy: e.base, tope_hoy: e.tope, gastado_hoy: e.llevas });
-    const y = (d.plan.anio || {}).proyeccion; if (y && e.dias && C.hoy.plan.estricto) { const total = d.plan.anio.total - e.corta; Object.assign(y, { total, con_ideas: y.con_ideas - y.total + total, pendiente: e.pendiente, hoy: Math.max(total - e.pendiente, 0), repite: Math.max(total - e.pendiente * d.plan.anio.cobros, 0) }); }
+    const y = (d.plan.anio || {}).proyeccion; if (y && e.dias && C.hoy.plan.estricto) { const total = Math.max(d.plan.anio.total - e.corta, 0); Object.assign(y, { total, con_ideas: y.con_ideas - y.total + total, pendiente: e.pendiente, hoy: Math.max(total - e.pendiente, 0), repite: Math.max(total - e.pendiente * d.plan.anio.cobros, 0) }); }
     if (e.vencido) Object.assign(d.plan, { por_dia: null, vencido: true });
     const l = cola(), sd = saldo(); if (sd) d.saldo = sd; for (const x of l) if (x.u === "/api/bancos") d.bancos = x.d.bancos; else if (x.u === "/api/efectivo" && !x.d.cuando) d.efectivo = { sacado: 0, desde: x.t, tenia: centimos(x.d.monto), ultimo: { fecha: x.t, queda: centimos(x.d.monto), tenia: (d.efectivo || {}).tenia ?? centimos(x.d.monto), desde: (d.efectivo || {}).desde || x.t } };
-    for (const x of l) for (const m of d.movimientos) { if (x.u === "/api/marca" && m.id === x.d.id) m.marca = x.d.marca; if (x.u === "/api/categoria" && m.comercio === x.d.comercio) m.categoria = x.d.categoria; }
-    return r(Object.assign(d, { pendientes: l.length, permiso: lee("permiso", 1), copia: C.creada, sync: null, marcados: g.reduce((s, x) => s + x.c, 0) }));
+    for (const x of l) for (const m of d.movimientos) { if (x.u === "/api/marca" && (x.d.ref ? m.ref === x.d.ref : m.id === x.d.id)) m.marca = x.d.marca; if (x.u === "/api/categoria" && m.comercio === x.d.comercio) m.categoria = x.d.categoria; }
+    return r(Object.assign(d, { pendientes: l.length, permiso: lee("permiso", 1), copia: C.creada, sola: !!C.sola, sync: null, marcados: g.reduce((s, x) => s + x.c, 0) }));
   }
+  const IPHONE = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), suelta = navigator.standalone || matchMedia("(display-mode: standalone)").matches, AQUI = location.href.split(/[?#]/)[0];
+  const deB64 = t => bytes(t.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(-t.length & 3));
+  const miAviso = async () => { const g = "serviceWorker" in navigator && await navigator.serviceWorker.getRegistration(); return g && g.pushManager ? [g, await g.pushManager.getSubscription()] : [g, null]; };
+  async function pintaAvisos() {
+    const x = $("avi"), n = $("avi-n"), b = $("bavi"); x.hidden = !(C && C.push); if (x.hidden) return;
+    b.hidden = false; b.disabled = false;
+    if (!("PushManager" in window) || (IPHONE && !suelta)) { b.hidden = true; n.textContent = IPHONE ? "Para recibir avisos, abre FinAI desde su ícono en tu pantalla de inicio, no desde Safari." : "Este navegador no permite avisos."; return; }
+    if (Notification.permission === "denied") { b.hidden = true; n.textContent = "Los avisos están bloqueados. Actívalos en los ajustes de tu celular, en Notificaciones, FinAI."; return; }
+    const [g, s] = await miAviso();
+    n.textContent = s ? "Activados. Te diremos cuánto puedes gastar cada mañana, si pasas tu tope y cómo cerraste el día." : "A las 10 de la mañana te decimos cuánto puedes gastar. Durante el día, solo si algo cambió o pasaste tu tope. A las 10 de la noche, tu resumen. Se ven con el celular bloqueado." + (C.sola ? "" : " Por ahora solo llegan si tu PC está prendida.");
+    b.textContent = s ? "Desactivar avisos" : "Activar avisos";
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        if (s) { await guardaAviso({ endpoint: s.endpoint, quitar: true }); await s.unsubscribe(); msg("Avisos desactivados"); }
+        else {
+          if (await Notification.requestPermission() !== "granted") throw Error("Sin tu permiso no podemos avisarte.");
+          const r = await navigator.serviceWorker.ready, n = (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64(C.push) })).toJSON();
+          await guardaAviso({ endpoint: n.endpoint, p256dh: n.keys.p256dh, auth: n.keys.auth });
+          r.showNotification("Listo, así te avisaremos", { body: "Toca un aviso para preguntar si puedes gastar.", icon: "icono-192.png", data: "./#puedo" });
+        }
+      } catch (e) { msg(e.name === "AbortError" || e.name === "NotAllowedError" ? "No se pudo activar. Revisa tu internet y el permiso de notificaciones." : e.message); }
+      pintaAvisos();
+    };
+  }
+  const guardaAviso = async d => { const q = await (await responde("/api/avisos", { body: JSON.stringify(d) })).json(); FINAI.enviado = false; if (q.error) throw Error(q.error); };
+  function pregunta() {
+    if (location.hash) history.replaceState(null, "", AQUI);
+    if (!C || $("fq").hidden) return;
+    if ($("dlg").open) $("dlg").close();
+    window.ir("inicio"); $("q").focus(); $("puedo").scrollIntoView();
+  }
+  addEventListener("hashchange", () => { if (location.hash.includes("puedo")) pregunta(); });
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { if (e.data === "puedo") pregunta(); });
   function permiso() {
     const c = lee("conexion"), f = document.createElement("form"), a = document.createElement("a"), q = new URLSearchParams({ name: "FinAI celular", description: "Leer y cambiar mi copia cifrada", target_name: c.r.split("/")[0], expires_in: 365, contents: "write" });
     a.href = "https://github.com/settings/personal-access-tokens/new?" + q; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = "Crear el permiso en GitHub";
     f.innerHTML = '<p class="n">En «Repository access» elige «Only select repositories» y marca solo finai-datos. Luego toca «Generate token» y cópialo.</p><label>Permiso nuevo<input type="password" autocomplete="off" required placeholder="github_pat_…"></label><p class="err" role="alert"></p><button class="b p">Guardar</button>';
     f.prepend(a); const b = f.querySelector("button"), e = f.querySelector(".err");
-    f.onsubmit = async ev => { ev.preventDefault(); b.disabled = true; e.textContent = ""; try { const n = { ...c, t: f.querySelector("input").value.trim() }; await baja(n, true); pon("conexion", n); pon("permiso", 1); pon("enviado", {}); negado = 0; $("dlg").close(); await late(); await window.carga(); window.msg("Permiso guardado"); } catch (x) { e.textContent = x.message; } b.disabled = false; };
+    f.onsubmit = async ev => { ev.preventDefault(); b.disabled = true; e.textContent = ""; try { const n = { ...c, t: f.querySelector("input").value.trim() }; await baja(n, true); await soloDatos(n); pon("conexion", n); pon("permiso", 1); pon("enviado", {}); negado = 0; $("dlg").close(); await late(); await window.carga(); msg("Permiso guardado"); } catch (x) { e.textContent = x.message; } b.disabled = false; };
     window.abre("Cambiar permiso", f);
   }
   function entra() { $("conecta").hidden = true; document.body.classList.remove("sin"); listo(); }
   function inicia() {
     const c = lee("conexion"), t = lee("copia");
-    $("salir").onclick = () => { if (confirm("¿Desconectar este celular? Se borra la copia guardada aquí.")) { ["conexion", "copia", "gastos", "cola", "enviado", "permiso"].forEach(n => localStorage.removeItem("finai." + n)); location.reload(); } };
+    $("salir").onclick = async () => { if (confirm("¿Desconectar este celular? Se borra la copia guardada aquí.")) {
+      try { const [, s] = await miAviso(); if (s) { await guardaAviso({ endpoint: s.endpoint, quitar: true }); await s.unsubscribe(); await envia(); } } catch { /* sin internet: el servicio de avisos lo dará de baja */ }
+      ["conexion", "copia", "gastos", "cola", "enviado", "permiso"].forEach(n => localStorage.removeItem("finai." + n)); location.reload(); } };
     $("cambia").onclick = permiso; setInterval(late, 2e4); document.addEventListener("visibilitychange", late); addEventListener("online", late);
     if (c && t) try { C = abrir(c.k, t); return entra(); } catch { /* se vuelve a conectar */ }
     $("conecta").hidden = false;
     $("cf").onsubmit = async ev => {
       ev.preventDefault(); const f = ev.target, b = f.querySelector("button"), e = $("ce"); b.disabled = true; e.textContent = "";
-      try { const j = codigo(f.c.value), n = { ...j, t: f.p.value.trim() }, [x, d] = await baja(n, true); pon("copia", x); pon("conexion", n); C = d; f.reset(); entra(); }
+      try { const j = codigo(f.c.value), n = { ...j, t: f.p.value.trim() }, [x, d] = await baja(n, true); await soloDatos(n); pon("copia", x); pon("conexion", n); C = d; f.reset(); entra(); }
       catch (x) { e.textContent = x.sinRed ? "No hay internet. Conéctate e inténtalo otra vez." : x.message; }
       b.disabled = false;
     };
   }
   window.fetch = (u, o) => typeof u === "string" && u.startsWith("/api/") ? responde(u, o) : pide(u, o);
-  return { inicia, permiso, enviado: false };
+  return { inicia, permiso, pintaAvisos, pregunta, enviado: false };
 })();
 FINAI.inicia();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
