@@ -284,7 +284,7 @@ function descifra(hex, parte, b) {
   // El número de fila puede cambiar entre la PC y la nube; esta marca no.
   function conRef(u, d) {
     const D = Object.values(C.datos), v = f => [...D.flatMap(f)].find(x => x.id === d.id), ms = () => v(x => x.movimientos) || (C.anual.transferencias || []).find(x => x.id === d.id);
-    const x = u === "/api/marca" || u === "/api/transferencia" || (u === "/api/borrar" && d.que !== "saldo") ? ms() : u === "/api/borrar" ? v(x => x.saldos) : u === "/api/borrar-pago" || u === "/api/pague" ? v(x => x.plan.pagos) : null;
+    const x = u === "/api/marca" || u === "/api/transferencia" || (u === "/api/borrar" && d.que !== "saldo") ? ms() : u === "/api/borrar" ? v(x => x.saldos) : u === "/api/borrar-pago" || u === "/api/pago" || u === "/api/pague" ? v(x => x.plan.pagos) : null;
     return x && x.ref;
   }
   const plan0 = () => Object.values(C.datos)[0].plan;
