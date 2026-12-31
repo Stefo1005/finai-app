@@ -48,8 +48,8 @@ const CUENTAS = (() => {
   // Lo mismo que anio.cuentas: el plan completo, para usarlo sin la PC.
   function cuentas(p, m, sueldo, dias, fijos, hoy, separado) {
     const fin = m ? m.fecha : finDeAnio(hoy), n = dias.length, cobros = Math.max(partes(dias, hoy, fin) - (separado ? 1 : 0), 1);
-    let extra = extras(p, hoy, fin); const r = repartir(sueldo * n, fijos, p, m && fin > hoy ? Math.max(m.monto - m.ahorrado, 0) : 0, cobros, n, extra); if (p.deuda || r.estado === "deficit") extra = 0;
-    return { ...r, extra, cobros, por_mes: n, fin, total: proyecta(r, p, n, cobros, extra, m ? m.ahorrado : p.ahorrado) };
+    let extra = extras(p, hoy, fin); const r = repartir(sueldo * n, fijos, p, m && fin > hoy ? Math.max(m.monto - m.ahorrado - (m.resto || 0), 0) : 0, cobros, n, extra); if (p.deuda || r.estado === "deficit") extra = 0;
+    return { ...r, extra, cobros, por_mes: n, fin, total: proyecta(r, p, n, cobros, extra, m ? m.ahorrado : p.ahorrado) + ((m && m.suma) || 0) };
   }
   function opciones(d, antes, meta, fijos, hoy) {
     const dias = [...new Set((d.dias || []).filter(x => String(x).trim()).map(x => { const n = +x; if (!Number.isInteger(n) || n < 1 || n > 31) falla("El día debe estar entre 1 y 31"); return n; }))].sort((a, b) => a - b);
@@ -68,9 +68,9 @@ const CUENTAS = (() => {
       if (!existe(f) || f <= hoy || (F(f) - F(hoy)) / DIA > 3660) falla("La fecha debe ser futura");
       m = { monto, ahorrado: plata(d.ahorrado), fecha: f };
     }
-    const fin = m ? m.fecha : finDeAnio(hoy), vencida = fin <= hoy, falta = m ? Math.max(m.monto - m.ahorrado, 0) : 0, n = dias.length, cobros = partes(dias, hoy, fin);
+    const fin = m ? m.fecha : finDeAnio(hoy), vencida = fin <= hoy, falta = m ? Math.max(m.monto - m.ahorrado - (m.resto || 0), 0) : 0, n = dias.length, cobros = partes(dias, hoy, fin);
     const extra = extras(p, hoy, fin);
-    const con = c => { const z = { ...p, ahorro: c }, r = repartir(sueldo * n, fijos, z, vencida ? 0 : falta, cobros, n, extra); return { ...r, total: proyecta(r, z, n, cobros, p.deuda || r.estado === "deficit" ? 0 : extra, m ? m.ahorrado : p.ahorrado) }; };
+    const con = c => { const z = { ...p, ahorro: c }, r = repartir(sueldo * n, fijos, z, vencida ? 0 : falta, cobros, n, extra); return { ...r, total: proyecta(r, z, n, cobros, p.deuda || r.estado === "deficit" ? 0 : extra, m ? m.ahorrado : p.ahorrado) + ((m && m.suma) || 0) }; };
     const r = con(0), cap = r.capacidad, fila = c => { const x = con(c); return { monto: c, total: x.total, llega: !falta || (!p.deuda && x.meta >= x.necesita) }; };
     const s = { ingreso: r.ingreso, fijos, esencial: p.esencial, minimo: r.minimo, capacidad: cap, necesita: r.necesita, comun: piso(r.ingreso, 500) * 100, fin, deuda: !!p.deuda, lista: [], propio: null };
     if (cap > 0) {
@@ -291,7 +291,7 @@ function descifra(hex, parte, b) {
   function prepara(u, d) {
     const cero = t => /^0+(\.0{1,2})?$/.test(String(t).trim());
     if (u === "/api/saldo" || u === "/api/efectivo") { const l = [d.monto, d.interbank].filter(x => String(x || "").trim()); if (!l.length || l.some(x => !cero(x) && !centimos(x))) throw Error("Escribe el monto así: 1234.50"); }
-    if (["/api/ingreso", "/api/pago", "/api/limite", "/api/meta"].includes(u) && !centimos(d.monto)) throw Error("Escribe el monto así: 1234.50");
+    if (["/api/ingreso", "/api/pago", "/api/limite", "/api/meta", "/api/meta-total"].includes(u) && !centimos(d.monto)) throw Error("Escribe el monto así: 1234.50");
     if (u === "/api/opciones" || u === "/api/empezar") {
       const p = plan0(), o = CUENTAS.opciones(d, (p.anio || {}).perfil, p.meta, p.pagos.reduce((s, x) => s + (x.al_mes ?? x.centimos), 0), hoyL());
       if (u === "/api/empezar" && o.capacidad > 0 && !o.propio) throw Error("Elige cuánto quieres separar");
