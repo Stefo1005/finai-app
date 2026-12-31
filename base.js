@@ -340,9 +340,9 @@ function descifra(hex, parte, b) {
     if (d.plan.por_dia != null && e.dias) Object.assign(d.plan, { dias: e.dias, libre: e.libre, por_dia: e.por_dia, hoy_queda: e.hoy_queda, atraso: e.atraso, base_hoy: e.base, tope_hoy: e.tope, gastado_hoy: e.llevas });
     const y = (d.plan.anio || {}).proyeccion; if (y && e.dias && C.hoy.plan.estricto) { const total = Math.max(d.plan.anio.total - e.corta, 0); Object.assign(y, { total, con_ideas: y.con_ideas - y.total + total, pendiente: e.pendiente, hoy: Math.max(total - e.pendiente, 0), repite: Math.max(total - e.pendiente * d.plan.anio.cobros, 0) }); }
     if (e.vencido) Object.assign(d.plan, { por_dia: null, vencido: true });
-    const l = cola(), sd = saldo(); if (sd) d.saldo = sd; for (const x of l) if (x.u === "/api/bancos") d.bancos = x.d.bancos; else if (x.u === "/api/efectivo" && !x.d.cuando) d.efectivo = { sacado: 0, desde: x.t, tenia: centimos(x.d.monto), ultimo: { fecha: x.t, queda: centimos(x.d.monto), tenia: (d.efectivo || {}).tenia ?? centimos(x.d.monto), desde: (d.efectivo || {}).desde || x.t } };
+    const l = cola(), sd = saldo(); if (sd) { d.saldo = sd; if (l.some(x => x.u === "/api/saldo")) d.acciones = d.acciones.filter(a => a.tipo !== "cobre" || sd.estimado - sd.antes < a.monto * 70); } for (const x of l) if (x.u === "/api/bancos") d.bancos = x.d.bancos; else if (x.u === "/api/efectivo" && !x.d.cuando) d.efectivo = { sacado: 0, desde: x.t, tenia: centimos(x.d.monto), ultimo: { fecha: x.t, queda: centimos(x.d.monto), tenia: (d.efectivo || {}).tenia ?? centimos(x.d.monto), desde: (d.efectivo || {}).desde || x.t } };
     for (const x of l) for (const m of d.movimientos) { if (x.u === "/api/marca" && (x.d.ref ? m.ref === x.d.ref : m.id === x.d.id)) m.marca = x.d.marca; if (x.u === "/api/categoria" && m.comercio === x.d.comercio) m.categoria = x.d.categoria; }
-    return r(Object.assign(d, { pendientes: l.length, permiso: lee("permiso", 1), copia: C.creada, sola: !!C.sola, sync: null, marcados: g.reduce((s, x) => s + x.c, 0) }));
+    return r(Object.assign(d, { pendientes: l.filter(x => x.u !== "/api/saldo" || !lee("permiso", 1)).length, permiso: lee("permiso", 1), copia: C.creada, sola: !!C.sola, sync: null, marcados: g.reduce((s, x) => s + x.c, 0) }));
   }
   const IPHONE = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), suelta = navigator.standalone || matchMedia("(display-mode: standalone)").matches, AQUI = location.href.split(/[?#]/)[0];
   const deB64 = t => bytes(t.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(-t.length & 3));
@@ -372,6 +372,7 @@ function descifra(hex, parte, b) {
   const guardaAviso = async d => { const q = await (await responde("/api/avisos", { body: JSON.stringify(d) })).json(); FINAI.enviado = false; if (q.error) throw Error(q.error); };
   function pregunta() {
     if (location.hash) history.replaceState(null, "", AQUI);
+    if (window.tocaSaldo && tocaSaldo()) return;
     if (!C || $("fq").hidden) return;
     if ($("dlg").open) $("dlg").close();
     window.ir("inicio"); $("q").focus(); $("puedo").scrollIntoView();
