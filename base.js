@@ -275,7 +275,7 @@ function descifra(hex, parte, b) {
   function h() {
     const x = structuredClone(C.hoy), s = saldo(); x.creada = C.creada; x.fecha = C.fecha;
     if (s && x.plan) { const m = s.estimado - s.antes; const n = entre(x.fecha, x.plan.proximo_ingreso); x.plan.libre = libreCon(x.plan, m, n, n); x.plan.manana += m; if (x.plan.aparta) x.plan.aparta.dinero += m; x.saldo_fecha = s.fecha; }
-    const su = plan0().sueldo; x.entradas = cola().filter(q => q.u === "/api/ingreso" && !q.d.cuando && !q.d.cobro).map(q => ({ t: q.t, c: centimos(q.d.monto) })).filter(q => !su || q.c * 2 < su);
+    const su = plan0().sueldo; x.entradas = cola().filter(q => q.u === "/api/ingreso" && (!q.d.cuando || q.d.ya) && !q.d.cobro).map(q => ({ t: q.d.cuando || q.t, c: centimos(q.d.monto) })).filter(q => !su || q.c * 2 < su);
     return x;
   }
   function saldo() {
