@@ -21,8 +21,8 @@ button,input,select{font:inherit;color:inherit}
 .num{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}.mas{color:#1d6b47}
 .mv select,.mv .b{min-height:2.75rem;max-width:11rem;border:1px solid var(--borde);border-radius:10px;background:#fff;padding:4px 8px;font-size:.875rem;font-weight:500;margin-top:6px}
 .barra{padding:7px 0}.barra i{display:block;height:9px;background:var(--barra);border-radius:0 4px 4px 0;margin-top:4px;min-width:3px}
-nav{position:fixed;inset:auto 0 0;background:#fff;border-top:1px solid var(--borde);padding-bottom:env(safe-area-inset-bottom)}nav div{max-width:540px;margin:auto;display:grid;grid-template-columns:repeat(3,1fr)}
-nav button{min-height:4.5rem;border:0;background:none;color:var(--t2);font-size:.8125rem;font-weight:600;cursor:pointer;display:grid;place-items:center;align-content:center;gap:3px}nav button[aria-current]{color:var(--verde)}nav button[aria-current] svg{background:var(--suave);border-radius:99px}
+nav{position:fixed;inset:auto 0 0;background:#fff;border-top:1px solid var(--borde);padding-bottom:env(safe-area-inset-bottom)}nav div{max-width:540px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr)}
+nav button{min-height:4.5rem;border:0;background:none;color:var(--t2);font-size:min(.8125rem,3.5vw);padding:0;font-weight:600;cursor:pointer;display:grid;place-items:center;align-content:center;gap:3px}nav button[aria-current]{color:var(--verde)}nav button[aria-current] svg{background:var(--suave);border-radius:99px}
 svg{width:3.2rem;height:1.75rem;padding:3px 0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 dialog{border:0;border-radius:24px;padding:24px;width:min(440px,calc(100vw - 32px));max-height:88vh;color:inherit;background:#fff}dialog::backdrop{background:#183d3088}
 form{display:grid;gap:14px;margin-top:14px}label{display:grid;gap:5px;font-weight:600;font-size:.9375rem}input,form select{width:100%;min-height:3rem;border:1px solid #89958e;border-radius:12px;padding:8px 14px;background:#fff;font-size:1rem}
@@ -44,7 +44,7 @@ table{width:100%;border-collapse:collapse;font-size:.875rem}th,td{text-align:rig
 .simple .nrm{display:none}html:not(.simple) .smp{display:none}
 @media(max-width:380px){.dos{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:s .18s ease-out}@keyframes s{from{transform:translateY(16px);opacity:0}}}
-.ps{padding-left:1.4em;margin:12px 0}.ps li{margin:8px 0}.cab{padding-top:calc(20px + env(safe-area-inset-top))}body.sin>main:not(#conecta),body.sin>nav,body.sin #modo{display:none}</style></head><body class="sin">
+.ps{padding-left:1.4em;margin:12px 0}.ps li{margin:8px 0}.ch2{display:flex;flex-direction:column;gap:10px;margin:12px 0}.yo,.fi{border-radius:16px;padding:12px 14px;max-width:92%;overflow-wrap:anywhere}.yo{align-self:flex-end;background:var(--verde);color:#fff}.fi{align-self:flex-start;background:#fff;border:1px solid var(--borde);width:92%}.yo{scroll-margin-top:12px}#chs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}#chs button{min-height:48px;padding:10px 14px;border-radius:14px;border:1px solid var(--borde);background:#fff;color:var(--verde);font:inherit;font-weight:600;text-align:left;cursor:pointer}.fi p{margin:0 0 8px}.fi dl{margin:8px 0}.cab{padding-top:calc(20px + env(safe-area-inset-top))}body.sin>main:not(#conecta),body.sin>nav,body.sin #modo{display:none}</style></head><body class="sin">
 <div class="cab"><h1>FinAI</h1><button class="b i" id="modo" aria-pressed="false">Letra grande</button></div>
 <main id="conecta" hidden><section class="t"><h2>Conecta tus datos</h2><p class="n">Solo se hace una vez. Tus datos se abren en este celular; aquí no hay contraseña de tu banco ni de tu correo.</p>
 <form id="cf"><label>Código de conexión<input name="c" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="finai1…"></label><p class="n">En FinAI de tu PC: Mi plan, «Conectar mi celular».</p>
@@ -95,8 +95,15 @@ table{width:100%;border-collapse:collapse;font-size:.875rem}th,td{text-align:rig
  <section class="t"><h2>Pagos fijos</h2><p class="n">Los restamos al calcular cuánto podrías gastar. Tu dinero no se mueve.</p><div id="pagos"></div><div id="sugeridos"></div><button class="b ed" id="npago" style="width:100%;margin-top:10px">Agregar pago fijo</button></section>
  <section class="t"><h2>Tus saldos anotados</h2><div id="saldos"></div></section>
 </div>
+<div id="v-preg" hidden>
+ <section class="t s"><h2>Pregúntale a FinAI</h2><p>Responde con tus números. No es una IA: si no sabe, te lo dice.</p><p class="n">Lo que preguntas se guarda para mejorar la app. No escribas claves ni números de tarjeta.</p></section>
+ <div class="ch2" id="chat" role="log" aria-live="polite"></div>
+ <form id="fp" style="margin:12px 0"><label for="pr">Tu pregunta</label><input id="pr" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Si guardo 1500 al mes, ¿llego?" required><button class="b p" style="width:100%;margin-top:10px">Preguntar</button></form>
+ <h3>Ejemplos</h3><div id="chs"></div>
+ <button class="b" id="idea" style="width:100%;margin-bottom:12px">Enviar una idea o un problema</button><p style="text-align:center"><button class="l" id="verd">Ver lo guardado</button></p>
+</div>
 <p class="n" id="pie" style="text-align:center"></p><p style="text-align:center"><button class="l" id="sync">Actualizar</button><br><button class="l" id="cambia">Cambiar permiso</button><br><button class="l" id="salir">Desconectar este celular</button></p>
 </main>
-<nav aria-label="Secciones"><div><button data-v="inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>Inicio</button><button data-v="mov"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Movimientos</button><button data-v="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 2v5M16 2v5"/></svg>Mi plan</button></div></nav>
+<nav aria-label="Secciones"><div><button data-v="inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>Inicio</button><button data-v="mov"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Movimientos</button><button data-v="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 2v5M16 2v5"/></svg>Mi plan</button><button data-v="preg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4zM9 10h.01M12 10h.01M15 10h.01"/></svg>Preguntar</button></div></nav>
 <dialog id="dlg" aria-labelledby="dt"><h2 id="dt"></h2><div id="dc"></div></dialog><div id="msg" role="status" hidden></div>
-<script src="base.js?v=finai-app-1574ba737b"></script><script src="app.js?v=finai-app-1574ba737b"></script></body></html>
+<script src="base.js?v=finai-app-478db2afce"></script><script src="app.js?v=finai-app-478db2afce"></script></body></html>

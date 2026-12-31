@@ -327,7 +327,7 @@ function descifra(hex, parte, b) {
       if (u === "/api/sync") { try { await envia(); await alDia(true); } catch (e) { if (!e.sinRed) return r({ error: e.message }, 400); } return r({ ok: true }); }
       try { const o = prepara(u, d); if (u === "/api/opciones") return r({ ok: true, ...o }); } catch (e) { return r({ error: e.message }, 400); }
       const f = conRef(u, d); if (f) d.ref = f;
-      encola(u, d); FINAI.enviado = true;
+      encola(u, d); if (u !== "/api/duda") FINAI.enviado = true;
       return r({ ok: true });
     }
     if (u === "/api/anual") return r(C.anual);
@@ -342,7 +342,7 @@ function descifra(hex, parte, b) {
     if (e.vencido) Object.assign(d.plan, { por_dia: null, vencido: true });
     const l = cola(), sd = saldo(); if (sd) { d.saldo = sd; if (l.some(x => x.u === "/api/saldo")) d.acciones = d.acciones.filter(a => a.tipo !== "cobre" || sd.estimado - sd.antes < a.monto * 70); } for (const x of l) if (x.u === "/api/bancos") d.bancos = x.d.bancos; else if (x.u === "/api/efectivo" && !x.d.cuando) d.efectivo = { sacado: 0, desde: x.t, tenia: centimos(x.d.monto), ultimo: { fecha: x.t, queda: centimos(x.d.monto), tenia: (d.efectivo || {}).tenia ?? centimos(x.d.monto), desde: (d.efectivo || {}).desde || x.t } };
     for (const x of l) for (const m of d.movimientos) { if (x.u === "/api/marca" && (x.d.ref ? m.ref === x.d.ref : m.id === x.d.id)) m.marca = x.d.marca; if (x.u === "/api/categoria" && m.comercio === x.d.comercio) m.categoria = x.d.categoria; }
-    return r(Object.assign(d, { pendientes: l.filter(x => x.u !== "/api/saldo" || !lee("permiso", 1)).length, permiso: lee("permiso", 1), copia: C.creada, sola: !!C.sola, sync: null, marcados: g.reduce((s, x) => s + x.c, 0) }));
+    return r(Object.assign(d, { pendientes: l.filter(x => !["/api/saldo", "/api/duda"].includes(x.u) || !lee("permiso", 1)).length, permiso: lee("permiso", 1), copia: C.creada, sola: !!C.sola, sync: null, marcados: g.reduce((s, x) => s + x.c, 0) }));
   }
   const IPHONE = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), suelta = navigator.standalone || matchMedia("(display-mode: standalone)").matches, AQUI = location.href.split(/[?#]/)[0];
   const deB64 = t => bytes(t.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(-t.length & 3));
