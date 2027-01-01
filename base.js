@@ -189,13 +189,121 @@ function descifra(hex, parte, b) {
 
 
   const pide = window.fetch.bind(window), red = (u, o) => pide(u, { signal: AbortSignal.timeout(25000), ...o }), $ = i => document.getElementById(i);
-  const lee = (n, si) => { try { return JSON.parse(localStorage.getItem("finai." + n)) ?? si; } catch { return si; } };
-  const pon = (n, v) => localStorage.setItem("finai." + n, JSON.stringify(v));
+  const lee = (n, si) => { try { return JSON.parse(leeTexto(n)) ?? si; } catch { return si; } };
+  const pon = (n, v) => ponTexto(n, JSON.stringify(v));
   // Siempre la hora de Lima (sin horario de verano), también de viaje: así coincide con la PC y con los avisos del banco.
   const ahora = () => new Date(Date.now() - 18e6).toISOString().slice(0, 19), hoyL = () => ahora().slice(0, 10);
   const bytes = t => Uint8Array.from(atob(t.trim()), c => c.charCodeAt(0));
   const abrir = (k, t) => JSON.parse(new TextDecoder().decode(descifra(k, "nube", bytes(t))));
   let C = null, listo, espera = new Promise(r => listo = r);
+  // ---- candado: con PIN, la llave de la copia, el permiso y lo que anotas quedan cifrados en el celular. Sin el PIN (o la cara o la huella)
+  // no hay cómo abrirlos: no es solo una pantalla encima. La llave maestra M vive en la memoria y se pierde al cerrar la app.
+  const SECRETOS = ["conexion", "gastos", "cola"], VUELTAS = 600000, AUSENTE = 3e5, LLAVE = "finai.candado";
+  let M = null, abierto = {};
+  const hexa = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""), azar = n => crypto.getRandomValues(new Uint8Array(n)), une64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
+  const candado = () => { try { return JSON.parse(localStorage.getItem(LLAVE)); } catch { return null; } }, ponCandado = k => localStorage.setItem(LLAVE, JSON.stringify(k));
+  const guardaCifrado = (n, t) => localStorage.setItem("finai." + n, "c1:" + b64(cifra(M, "local:" + n, new TextEncoder().encode(t), azar(16))));
+  function leeTexto(n) {
+    const t = localStorage.getItem("finai." + n); if (!M || !t || !t.startsWith("c1:")) return t;
+    if (!abierto[n] || abierto[n][0] !== t) abierto[n] = [t, new TextDecoder().decode(descifra(M, "local:" + n, bytes(t.slice(3))))];
+    return abierto[n][1];
+  }
+  const ponTexto = (n, t) => { if (M && SECRETOS.includes(n)) guardaCifrado(n, t); else if (SECRETOS.includes(n) && candado()) throw Error("FinAI está con candado"); else localStorage.setItem("finai." + n, t); };
+  // Un PIN tiene pocas combinaciones: muchas vueltas hacen lento probarlas todas.
+  const dePin = async (pin, sal) => hexa(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: bytes(sal), iterations: VUELTAS }, await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]), 256));
+  const cierraM = (kek, m, para) => b64(cifra(kek, "candado:" + para, new TextEncoder().encode(m), azar(16))), abreM = (kek, t, para) => new TextDecoder().decode(descifra(kek, "candado:" + para, bytes(t)));
+  const facil = p => /^(\d)\1{5}$/.test(p) || "01234567890 09876543210".includes(p) || /^(\d\d)\1\1$|^(\d{3})\2$/.test(p);
+
+  async function pruebaPin(pin) {
+    const k = candado(), falta = Math.ceil(((k.hasta || 0) - Date.now()) / 1000);
+    if (falta > 0) throw Error(`Muchos intentos. Espera ${falta > 90 ? Math.ceil(falta / 60) + " minutos" : falta + " segundos"}.`);
+    let m; try { m = abreM(await dePin(pin, k.sal), k.pin, "pin"); } catch {
+      k.mal = (k.mal || 0) + 1; if (k.mal >= 5) k.hasta = Date.now() + Math.min(6e4 * 2 ** (k.mal - 5), 36e5); ponCandado(k);
+      throw Error(k.mal >= 5 ? "Ese no es tu PIN. Espera un momento para probar otra vez." : `Ese no es tu PIN. Te quedan ${5 - k.mal} intentos.`);
+    }
+    if (k.mal) ponCandado({ ...k, mal: 0, hasta: 0 });
+    return m;
+  }
+  const hayCara = async () => { try { return !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; } };
+  const secretoCara = async (id, sal) => {
+    const c = await navigator.credentials.get({ publicKey: { challenge: azar(32), allowCredentials: [{ type: "public-key", id: bytes(id), transports: ["internal"] }], userVerification: "required", timeout: 60000, extensions: { prf: { eval: { first: bytes(sal) } } } } });
+    const r = (c.getClientExtensionResults().prf || {}).results; if (!r || !r.first) throw Error("sin prf"); return hexa(r.first);
+  };
+  async function conCara() {
+    const sal = une64(azar(32)), c = await navigator.credentials.create({ publicKey: { challenge: azar(32), rp: { name: "FinAI" }, user: { id: azar(16), name: "FinAI", displayName: "FinAI" }, pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }], authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "preferred", userVerification: "required" }, timeout: 60000, extensions: { prf: { eval: { first: bytes(sal) } } } } });
+    const x = c.getClientExtensionResults().prf || {}, id = une64(c.rawId), kek = x.results && x.results.first ? hexa(x.results.first) : x.enabled ? await secretoCara(id, sal) : null;
+    if (!kek) throw Error("sin prf");
+    ponCandado({ ...candado(), cara: { id, sal, m: cierraM(kek, M, "cara") } });
+  }
+  async function estrenaPin(pin) {
+    const sal = une64(azar(16)), kek = await dePin(pin, sal), antes = SECRETOS.map(n => [n, leeTexto(n)]), k = candado() || {};
+    const nueva = M || hexa(azar(32)); ponCandado({ ...k, v: 1, sal, pin: cierraM(kek, nueva, "pin"), mal: 0, hasta: 0 }); M = nueva;
+    for (const [n, t] of antes) if (t != null) guardaCifrado(n, t);
+  }
+  function quitaCandado() {
+    const antes = SECRETOS.map(n => [n, leeTexto(n)]); M = null; abierto = {};
+    for (const [n, t] of antes) if (t != null) localStorage.setItem("finai." + n, t);
+    localStorage.removeItem(LLAVE);
+  }
+
+  const nodo = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; }, boton = (t, c, f) => { const b = nodo("button", t, c); b.type = "button"; b.onclick = f; return b; };
+  function pidePin(titulo, texto, sigue, mas = []) {
+    const f = nodo("form"), l = nodo("label", "PIN de 6 números"), i = nodo("input"), e = nodo("p", null, "err"), b = nodo("button", "Seguir", "b p");
+    Object.assign(i, { type: "text", inputMode: "numeric", maxLength: 6, autocomplete: "off", required: true, className: "gr pin" }); e.setAttribute("role", "alert"); l.append(i); f.append(nodo("p", texto), l, e, b);
+    i.oninput = () => { i.value = i.value.replace(/\D/g, ""); };
+    f.onsubmit = async ev => { ev.preventDefault(); if (i.value.length !== 6) { e.textContent = "Escribe los 6 números."; return; } b.disabled = true; e.textContent = ""; try { await sigue(i.value); } catch (x) { e.textContent = x.message; i.value = ""; i.focus(); } b.disabled = false; };
+    window.abre(titulo, f, ...mas); i.focus();
+  }
+  function ponPin() {
+    pidePin("Crea tu PIN", "Será solo para abrir FinAI. No uses la clave de tu banco ni la de tu tarjeta.", async p => {
+      if (facil(p)) throw Error("Ese PIN es muy fácil de adivinar. Prueba otro.");
+      pidePin("Repite tu PIN", "Escríbelo otra vez para estar seguros.", async q => {
+        if (q !== p) throw Error("No es igual al primero. Inténtalo otra vez.");
+        await estrenaPin(p); pintaCandado();
+        if (candado().cara || !await hayCara()) { $("dlg").close(); return msg("Listo. FinAI ya tiene candado."); }
+        ofreceCara();
+      });
+    });
+  }
+  function ofreceCara() {
+    const e = nodo("p", null, "err"); e.setAttribute("role", "alert");
+    const b = boton("Usar mi cara o mi huella", "b p", async () => {
+      b.disabled = true; e.textContent = "";
+      try { await conCara(); $("dlg").close(); msg("Listo. Ya puedes abrir FinAI sin escribir el PIN."); }
+      catch (x) { e.textContent = x.name === "NotAllowedError" ? "No se completó. Puedes intentarlo otra vez o seguir solo con el PIN." : "Este celular no lo permite. Seguirás usando tu PIN."; }
+      b.disabled = false; pintaCandado();
+    });
+    b.style.marginTop = "14px"; window.abre("¿Abrir más rápido?", nodo("p", "Abre FinAI con tu cara o tu huella, como la app de tu banco. Tu cara y tu huella no salen de tu celular. Si falla, sirve tu PIN."), e, b, document.createElement("br"), boton("Solo con el PIN", "l", () => $("dlg").close()));
+  }
+  function pintaCandado() {
+    const s = $("seg"), k = candado(); if (!s) return; s.hidden = !C;
+    $("seg-n").textContent = k ? `Con candado. Se abre con tu PIN${k.cara ? ", tu cara o tu huella" : ""}. Se cierra solo cuando sales de la app por 5 minutos.` : "Sin candado: quien tenga tu celular desbloqueado puede ver tus movimientos.";
+    const bs = k ? [boton("Cambiar mi PIN", "b", () => pidePin("Tu PIN de ahora", "Primero confirma que eres tú.", async p => { await pruebaPin(p); ponPin(); }))] : [boton("Ponerle candado", "b p", ponPin)];
+    if (k && !k.cara) bs.push(boton("Usar mi cara o mi huella", "b", ofreceCara));
+    if (k) bs.push(boton("Quitar el candado", "l", () => pidePin("Quitar el candado", "Escribe tu PIN para quitarlo.", async p => { await pruebaPin(p); quitaCandado(); $("dlg").close(); pintaCandado(); msg("FinAI quedó sin candado"); })));
+    $("seg-b").replaceChildren(...bs); const inv = $("seg-i"); if (inv) inv.hidden = !C || !!k || Date.now() - lee("sincandado", 0) < 30 * 864e5;
+  }
+  const BORRA = ["conexion", "copia", "gastos", "cola", "enviado", "permiso", "pedido", "candado", "sincandado"];
+  // Espera a que la persona abra el candado. Mientras tanto no hay nada que mostrar: lo guardado sigue cifrado.
+  const abreCandado = () => new Promise(listo => {
+    const k = candado(), e = $("ke"), i = $("kp"), b = $("kb"), f = $("kf"); $("candado").hidden = false;
+    const entraM = m => { M = m; try { lee("conexion"); leeTexto("conexion"); } catch { M = null; throw Error("Lo guardado se dañó. Toca «Olvidé mi PIN» para conectar de nuevo."); } $("candado").hidden = true; i.value = ""; listo(); };
+    i.oninput = () => { i.value = i.value.replace(/\D/g, ""); };
+    f.onsubmit = async ev => { ev.preventDefault(); if (i.value.length !== 6) { e.textContent = "Escribe los 6 números."; return; } const x = f.querySelector("button"); x.disabled = true; e.textContent = ""; try { entraM(await pruebaPin(i.value)); } catch (y) { e.textContent = y.message; i.value = ""; } x.disabled = false; };
+    $("ko").onclick = () => { if (confirm("Se borrará la copia de este celular y tendrás que conectarlo otra vez. Lo que ya se envió no se pierde. ¿Seguir?")) { BORRA.forEach(n => localStorage.removeItem("finai." + n)); location.reload(); } };
+    if (!k.cara) return;
+    b.hidden = false; let va = false;
+    const cara = async solo => { if (va) return; va = true; e.textContent = ""; try { entraM(abreM(await secretoCara(k.cara.id, k.cara.sal), k.cara.m, "cara")); } catch (y) { if (!solo) e.textContent = "No se pudo. Inténtalo otra vez o usa tu PIN."; } va = false; };
+    b.onclick = () => cara(false); cara(true);
+  });
+  // Al salir se tapa la pantalla, para que no se vean montos entre las apps abiertas. Tras 5 minutos fuera se cierra de nuevo.
+  let salio = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { salio = Date.now(); document.body.classList.add("tapa"); return; }
+    if (M && Date.now() - salio > AUSENTE) return location.reload();
+    document.body.classList.remove("tapa");
+  });
+
 
   function codigo(t) {
     try {
@@ -418,16 +526,17 @@ function descifra(hex, parte, b) {
     f.onsubmit = async ev => { ev.preventDefault(); b.disabled = true; e.textContent = ""; try { const n = { ...c, t: f.querySelector("input").value.trim() }; await baja(n, true); await soloDatos(n); pon("conexion", n); pon("permiso", 1); pon("enviado", {}); negado = 0; $("dlg").close(); await late(); await window.carga(); msg("Permiso guardado"); } catch (x) { e.textContent = x.message; } b.disabled = false; };
     window.abre("Cambiar permiso", f);
   }
-  function entra() { $("conecta").hidden = true; document.body.classList.remove("sin"); listo(); }
-  function inicia() {
-    const c = lee("conexion"), t = lee("copia");
-    $("salir").onclick = async () => { if (confirm("¿Desconectar este celular? Se borra la copia guardada aquí.")) {
-      try { const [, s] = await miAviso(); if (s) { await guardaAviso({ endpoint: s.endpoint, quitar: true }); await s.unsubscribe(); await envia(); } } catch { /* sin internet: el servicio de avisos lo dará de baja */ }
-      ["conexion", "copia", "gastos", "cola", "enviado", "permiso", "pedido"].forEach(n => localStorage.removeItem("finai." + n)); location.reload(); } };
-    $("cambia").onclick = permiso; setInterval(late, 2e4); document.addEventListener("visibilitychange", () => { if (!document.hidden && C && lee("conexion")) pideAvisos(10); late(); }); addEventListener("online", late);
+  function entra() { $("conecta").hidden = true; document.body.classList.remove("sin"); listo(); $("seg-s").onclick = ponPin; $("seg-l").onclick = () => { pon("sincandado", Date.now()); pintaCandado(); }; pintaCandado(); }
+  async function inicia() {
     // Un código escaneado trae todo en la dirección. Se borra de ahí enseguida y se pregunta antes de conectar.
     const m = /^#c=([\w-]{100,900})$/.exec(location.hash); let traido = null;
     if (m) { history.replaceState(null, "", AQUI); try { traido = { ...codigo(m[1]), t: String(JSON.parse(atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))).t || "") }; } catch { /* no era un código */ } }
+    if (candado()) await abreCandado();
+    const c = lee("conexion"), t = lee("copia");
+    $("salir").onclick = async () => { if (confirm("¿Desconectar este celular? Se borra la copia guardada aquí.")) {
+      try { const [, s] = await miAviso(); if (s) { await guardaAviso({ endpoint: s.endpoint, quitar: true }); await s.unsubscribe(); await envia(); } } catch { /* sin internet: el servicio de avisos lo dará de baja */ }
+      BORRA.forEach(n => localStorage.removeItem("finai." + n)); location.reload(); } };
+    $("cambia").onclick = permiso; setInterval(late, 2e4); document.addEventListener("visibilitychange", () => { if (!document.hidden && C && lee("conexion")) pideAvisos(10); late(); }); addEventListener("online", late);
     if (c && t) try { C = abrir(c.k, t); if (traido) setTimeout(() => msg("Este celular ya está conectado. Para cambiarlo, primero desconéctalo en Mi plan."), 1500); return entra(); } catch { /* se vuelve a conectar */ }
     $("conecta").hidden = false;
     if (traido) {
