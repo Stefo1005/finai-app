@@ -214,7 +214,7 @@ function descifra(hex, parte, b) {
     ultima = Date.now();
     if (r.status === 304) return null;
     if (r.status === 401) throw Error("Tu permiso de GitHub venció o no es válido. Toca «Cambiar permiso», abajo.");
-    if (r.status === 403 || r.status === 404) throw Error("El permiso no llega a tu copia. Revisa que hayas marcado el repositorio finai-datos.");
+    if (r.status === 403 || r.status === 404) throw Error("El permiso no llega a tu copia. Revisa que hayas marcado el repositorio " + c.r.split("/")[1] + ".");
     if (!r.ok) throw Error("GitHub no respondió. Prueba en unos minutos.");
     const t = await r.text(); let d;
     try { d = abrir(c.k, t); } catch { throw Error("La copia no se pudo abrir. Copia de nuevo el código desde tu PC."); }
@@ -224,7 +224,7 @@ function descifra(hex, parte, b) {
   // El permiso solo debe abrir finai-datos. Si también abre el espacio del trabajo automático, quien lo robe podría llegar a tu correo.
   async function soloDatos(c) {
     let r; try { r = await red(`https://api.github.com/repos/${c.r.split("/")[0]}/finai-nube`, { cache: "no-store", headers: cab(c, { Accept: "application/vnd.github+json" }) }); } catch { throw SIN_RED(); }
-    if (r.ok) throw Error("Ese permiso abre más de lo necesario. Crea otro: en «Only select repositories» marca solo finai-datos.");
+    if (r.ok) throw Error("Ese permiso abre más de lo necesario. Crea otro: en «Only select repositories» marca solo " + c.r.split("/")[1] + ".");
   }
   const cola = () => lee("cola", []), b64 = b => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
   // Envía todos los pendientes juntos. Si la PC no los confirma en 3 minutos, los vuelve a enviar: ella nunca aplica dos veces el mismo.
@@ -408,7 +408,7 @@ function descifra(hex, parte, b) {
   function permiso() {
     const c = lee("conexion"), f = document.createElement("form"), a = document.createElement("a"), q = new URLSearchParams({ name: "FinAI celular", description: "Leer y cambiar mi copia cifrada", target_name: c.r.split("/")[0], expires_in: 365, contents: "write" });
     a.href = "https://github.com/settings/personal-access-tokens/new?" + q; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = "Crear el permiso en GitHub";
-    f.innerHTML = '<p class="n">En «Repository access» elige «Only select repositories» y marca solo finai-datos. Luego toca «Generate token» y cópialo.</p><label>Permiso nuevo<input type="password" autocomplete="off" required placeholder="github_pat_…"></label><p class="err" role="alert"></p><button class="b p">Guardar</button>';
+    f.innerHTML = '<p class="n">En «Repository access» elige «Only select repositories» y marca solo ' + c.r.split("/")[1] + '. Luego toca «Generate token» y cópialo.</p><label>Permiso nuevo<input type="password" autocomplete="off" required placeholder="github_pat_…"></label><p class="err" role="alert"></p><button class="b p">Guardar</button>';
     f.prepend(a); const b = f.querySelector("button"), e = f.querySelector(".err");
     f.onsubmit = async ev => { ev.preventDefault(); b.disabled = true; e.textContent = ""; try { const n = { ...c, t: f.querySelector("input").value.trim() }; await baja(n, true); await soloDatos(n); pon("conexion", n); pon("permiso", 1); pon("enviado", {}); negado = 0; $("dlg").close(); await late(); await window.carga(); msg("Permiso guardado"); } catch (x) { e.textContent = x.message; } b.disabled = false; };
     window.abre("Cambiar permiso", f);
@@ -420,8 +420,23 @@ function descifra(hex, parte, b) {
       try { const [, s] = await miAviso(); if (s) { await guardaAviso({ endpoint: s.endpoint, quitar: true }); await s.unsubscribe(); await envia(); } } catch { /* sin internet: el servicio de avisos lo dará de baja */ }
       ["conexion", "copia", "gastos", "cola", "enviado", "permiso"].forEach(n => localStorage.removeItem("finai." + n)); location.reload(); } };
     $("cambia").onclick = permiso; setInterval(late, 2e4); document.addEventListener("visibilitychange", late); addEventListener("online", late);
-    if (c && t) try { C = abrir(c.k, t); return entra(); } catch { /* se vuelve a conectar */ }
+    // Un código escaneado trae todo en la dirección. Se borra de ahí enseguida y se pregunta antes de conectar.
+    const m = /^#c=([\w-]{100,900})$/.exec(location.hash); let traido = null;
+    if (m) { history.replaceState(null, "", AQUI); try { traido = { ...codigo(m[1]), t: String(JSON.parse(atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))).t || "") }; } catch { /* no era un código */ } }
+    if (c && t) try { C = abrir(c.k, t); if (traido) setTimeout(() => msg("Este celular ya está conectado. Para cambiarlo, primero desconéctalo en Mi plan."), 1500); return entra(); } catch { /* se vuelve a conectar */ }
     $("conecta").hidden = false;
+    if (traido) {
+      const s = document.createElement("section"), b = document.createElement("button"), e = document.createElement("p"); s.className = "t";
+      s.innerHTML = "<h2>¿Conectamos este celular?</h2><p>Aquí verás tus gastos y cuánto puedes gastar. Sigue solo si un familiar te mostró este código en persona.</p>";
+      b.className = "b p"; b.textContent = "Conectar"; e.className = "err"; e.setAttribute("role", "alert"); s.append(e, b);
+      b.onclick = async () => {
+        b.disabled = true; e.textContent = "";
+        try { const [x, d] = await baja(traido, true); await soloDatos(traido); pon("copia", x); pon("conexion", traido); C = d; s.remove(); entra(); if (!suelta) setTimeout(() => window.abre("Ponla en tu pantalla", Object.assign(document.createElement("p"), { textContent: "En Chrome toca los tres puntos ⋮ de arriba y elige «Agregar a pantalla principal». Así la abres como cualquier app." }), Object.assign(document.createElement("button"), { textContent: "Entendido", className: "b p", onclick: () => $("dlg").close() })), 800); }
+        catch (x) { e.textContent = x.sinRed ? "No hay internet. Conéctate e inténtalo otra vez." : x.message; }
+        b.disabled = false;
+      };
+      $("conecta").prepend(s); $("conecta").querySelectorAll("section:not(:first-child)").forEach(x => x.hidden = true);
+    }
     $("cf").onsubmit = async ev => {
       ev.preventDefault(); const f = ev.target, b = f.querySelector("button"), e = $("ce"); b.disabled = true; e.textContent = "";
       try { const j = codigo(f.c.value), n = { ...j, t: f.p.value.trim() }, [x, d] = await baja(n, true); await soloDatos(n); pon("copia", x); pon("conexion", n); C = d; f.reset(); entra(); }

@@ -1,5 +1,5 @@
 // Guarda la app para abrirla sin internet. Nunca toca los datos: esos no pasan por aquí.
-const V = "finai-app-e88b4d254f", A = ["./", "app.js?v=" + V, "base.js?v=" + V, "manifest.webmanifest", "icono-180.png", "icono-192.png", "icono-512.png"];
+const V = "finai-app-04b984a22b", A = ["./", "app.js?v=" + V, "base.js?v=" + V, "manifest.webmanifest", "icono-180.png", "icono-192.png", "icono-512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(V).then(c => c.addAll(A.map(u => new Request(u, { cache: "reload" }))).then(() => c.match("./")).then(r => r.text()).then(t => { if (!t.includes(V)) return caches.delete(V).then(() => { throw Error("Falta que se publique todo"); }); })).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith("finai-app-") && n !== V).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
