@@ -327,6 +327,11 @@ function descifra(hex, parte, b) {
     pon("cola", [...cola(), { id, u, d, t: ahora() }]); setTimeout(late, 1200); // junta los cambios seguidos
     return id;
   }
+  // Al abrir la app, o al tocar «Actualizar», se pide leer los avisos nuevos del banco. No más seguido: cada lectura gasta un minuto de GitHub.
+  function pideAvisos(min) {
+    const t = Date.now(); if (cola().length || !lee("permiso", 1) || t - Date.parse(C.creada + "-05:00") < min * 6e4 || t - lee("pedido", 0) < min * 6e4) return;
+    pon("pedido", t); encola("/api/sync", {});
+  }
   const limpios = () => gastos().map(({ k, ...g }) => g);
   // Se resta aquí al instante y también se manda: así los avisos y la PC lo saben.
   function anotaGasto(d) {
@@ -348,7 +353,7 @@ function descifra(hex, parte, b) {
       const d = JSON.parse(o.body);
       if (u === "/api/gasto") { try { anotaGasto(d); } catch (e) { return r({ error: e.message }, 400); } return r({ ok: true }); }
       if (u === "/api/deshacer") { deshace(); return r({ ok: true }); }
-      if (u === "/api/sync") { try { await envia(); await alDia(true); } catch (e) { if (!e.sinRed) return r({ error: e.message }, 400); } return r({ ok: true }); }
+      if (u === "/api/sync") { pideAvisos(d.ya ? 2 : 10); try { await envia(); await alDia(true); } catch (e) { if (!e.sinRed) return r({ error: e.message }, 400); } return r({ ok: true }); }
       try { const o = prepara(u, d); if (u === "/api/opciones") return r({ ok: true, ...o }); } catch (e) { return r({ error: e.message }, 400); }
       const f = conRef(u, d); if (f) d.ref = f;
       if (u === "/api/cuadra") for (const i of d.items || []) if (i.id) i.ref = (Object.values(C.datos).flatMap(x => x.plan.pagos).find(p => p.id === i.id) || {}).ref;
@@ -368,7 +373,7 @@ function descifra(hex, parte, b) {
     const l = cola(), sd = saldo(); const cu = cuadre(d.plan); if (l.some(x => x.u === "/api/saldo" || x.u === "/api/cuadra")) d.acciones = d.acciones.filter(a => a.tipo !== "cuadra"); if (cu) d.acciones = [cu, ...d.acciones];
     const ult = (sd || d.saldo || { fecha: "" }).fecha.slice(0, 10), ay = new Date(Date.parse(hoyL() + "T00:00:00Z") - 864e5).toISOString().slice(0, 10); d.acciones = d.acciones.filter(a => a.tipo !== "paso" || (a.fecha === ay && ult < hoyL())); if (sd) { d.saldo = sd; if (l.some(x => x.u === "/api/saldo")) d.acciones = d.acciones.filter(a => a.tipo !== "cobre" || sd.estimado - sd.antes < a.monto * 70); } for (const x of l) if (x.u === "/api/bancos") d.bancos = x.d.bancos; else if (x.u === "/api/efectivo" && !x.d.cuando) d.efectivo = { sacado: 0, desde: x.t, tenia: centimos(x.d.monto), ultimo: { fecha: x.t, queda: centimos(x.d.monto), tenia: (d.efectivo || {}).tenia ?? centimos(x.d.monto), desde: (d.efectivo || {}).desde || x.t } };
     for (const x of l) for (const m of d.movimientos) { if (x.u === "/api/marca" && (x.d.ref ? m.ref === x.d.ref : m.id === x.d.id)) m.marca = x.d.marca; if (x.u === "/api/categoria" && m.comercio === x.d.comercio) m.categoria = x.d.categoria; }
-    return r(Object.assign(d, { pendientes: l.filter(x => !["/api/saldo", "/api/duda"].includes(x.u) || !lee("permiso", 1)).length, permiso: lee("permiso", 1), copia: C.creada, sola: !!C.sola, sync: null, marcados: g.reduce((s, x) => s + x.c, 0) }));
+    return r(Object.assign(d, { pendientes: l.filter(x => !["/api/saldo", "/api/duda", "/api/sync"].includes(x.u) || !lee("permiso", 1)).length, permiso: lee("permiso", 1), copia: C.creada, sola: !!C.sola, busca: l.length > 0 && Date.now() - (lee("enviado", {}).t || 0) < 18e4, sync: null, marcados: g.reduce((s, x) => s + x.c, 0) }));
   }
   const IPHONE = /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), suelta = navigator.standalone || matchMedia("(display-mode: standalone)").matches, AQUI = location.href.split(/[?#]/)[0];
   const deB64 = t => bytes(t.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(-t.length & 3));
@@ -418,8 +423,8 @@ function descifra(hex, parte, b) {
     const c = lee("conexion"), t = lee("copia");
     $("salir").onclick = async () => { if (confirm("¿Desconectar este celular? Se borra la copia guardada aquí.")) {
       try { const [, s] = await miAviso(); if (s) { await guardaAviso({ endpoint: s.endpoint, quitar: true }); await s.unsubscribe(); await envia(); } } catch { /* sin internet: el servicio de avisos lo dará de baja */ }
-      ["conexion", "copia", "gastos", "cola", "enviado", "permiso"].forEach(n => localStorage.removeItem("finai." + n)); location.reload(); } };
-    $("cambia").onclick = permiso; setInterval(late, 2e4); document.addEventListener("visibilitychange", late); addEventListener("online", late);
+      ["conexion", "copia", "gastos", "cola", "enviado", "permiso", "pedido"].forEach(n => localStorage.removeItem("finai." + n)); location.reload(); } };
+    $("cambia").onclick = permiso; setInterval(late, 2e4); document.addEventListener("visibilitychange", () => { if (!document.hidden && C && lee("conexion")) pideAvisos(10); late(); }); addEventListener("online", late);
     // Un código escaneado trae todo en la dirección. Se borra de ahí enseguida y se pregunta antes de conectar.
     const m = /^#c=([\w-]{100,900})$/.exec(location.hash); let traido = null;
     if (m) { history.replaceState(null, "", AQUI); try { traido = { ...codigo(m[1]), t: String(JSON.parse(atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))).t || "") }; } catch { /* no era un código */ } }
