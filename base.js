@@ -107,13 +107,15 @@ function estado(h, gastos, hoy) {
   if (dias <= 0) return { vencido: true };
   const alDia = (c, n) => Math.floor(Math.max(c, 0) / n / 100) * 100, libre = con(0, dias), antes = suma(x => d(x) < h.fecha || (d(x) === h.fecha && x.u));
   // Lo que te dieron ese día compensa lo gastado; lo que sobra se reparte.
-  let atraso = p.atraso, gastado = p.gastado_hoy + suma(x => d(x) === h.fecha && !x.u), cubre = Math.min((p.sobra_hoy || 0) + entro(h.fecha), gastado), base = alDia(ap ? libreCon(p, ap.hoy - antes - cubre - luego(h.fecha), n0, n0) : p.manana - antes - cubre - luego(h.fecha), n0);
+  // Un saldo nuevo empieza la cuenta desde ese día, igual que en la PC: lo que te pasaste antes ya está en ese saldo.
+  const D = (h.saldo_fecha || "").slice(0, 10);
+  let atraso = D >= h.fecha ? 0 : p.atraso, gastado = p.gastado_hoy + suma(x => d(x) === h.fecha && !x.u), cubre = Math.min((p.sobra_hoy || 0) + entro(h.fecha), gastado), base = alDia(ap ? libreCon(p, ap.hoy - antes - cubre - luego(h.fecha), n0, n0) : p.manana - antes - cubre - luego(h.fecha), n0);
   gastado -= cubre;
   if (hoy > h.fecha) {
-    atraso = Math.max(atraso + gastado - base, p.evitable_hoy, 0);
+    if (D <= h.fecha) atraso = Math.max(atraso + gastado - base, p.evitable_hoy, 0);
     for (let n = 1; n < entre(h.fecha, hoy); n++) {
       const f = new Date(Date.parse(h.fecha + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10), q = entre(f, p.proximo_ingreso), gf = suma(x => d(x) === f && !x.u), k = Math.min(entro(f), gf);
-      atraso = Math.max(atraso + gf - k - alDia(libreCon(p, -suma(x => d(x) < f || (d(x) === f && x.u)) - k - luego(f), q, n0), q), 0);
+      if (f >= D) atraso = Math.max(atraso + gf - k - alDia(libreCon(p, -suma(x => d(x) < f || (d(x) === f && x.u)) - k - luego(f), q, n0), q), 0);
     }
     cubre = Math.min(entro(hoy), deHoy); base = alDia(con(deHoy - cubre, dias), dias); gastado = deHoy - cubre;
   }
@@ -275,7 +277,7 @@ function descifra(hex, parte, b) {
   function h() {
     const x = structuredClone(C.hoy), s = saldo(); x.creada = C.creada; x.fecha = C.fecha;
     if (s && x.plan) { const m = s.estimado - s.antes; const n = entre(x.fecha, x.plan.proximo_ingreso); x.plan.libre = libreCon(x.plan, m, n, n); x.plan.manana += m; if (x.plan.aparta) x.plan.aparta.dinero += m; x.saldo_fecha = s.fecha; }
-    const su = plan0().sueldo; x.entradas = cola().filter(q => (q.u === "/api/ingreso" && (!q.d.cuando || q.d.ya) && !q.d.cobro) || (q.u === "/api/cuadra" && q.d.que === "dieron")).map(q => ({ t: q.d.cuando || q.t, c: centimos(q.d.monto) })).filter(q => !su || q.c * 2 < su);
+    const su = plan0().sueldo; x.entradas = cola().filter(q => q.u === "/api/ingreso" && (!q.d.cuando || q.d.ya) && !q.d.cobro).map(q => ({ t: q.d.cuando || q.t, c: centimos(q.d.monto) })).concat(cola().filter(q => q.u === "/api/cuadra").flatMap(q => (q.d.items || []).filter(i => i.que === "dieron").map(i => ({ t: q.d.cuando || q.t, c: centimos(i.monto) })))).filter(q => !su || q.c * 2 < su);
     return x;
   }
   function saldo() {
@@ -283,6 +285,24 @@ function descifra(hex, parte, b) {
     const r = { ...s, antes: s.estimado }; let hubo = false;
     for (const x of cola()) { const c = centimos(x.d.monto || 0) + centimos(x.d.interbank || 0); if (x.d.cuando) continue; if (x.u === "/api/saldo") { r.anotado = r.estimado = c; r.fecha = x.t; r.bancos = ["BCP", "Interbank"].filter((_, i) => String([x.d.monto, x.d.interbank][i] || "").trim()); hubo = true; } else if (x.u === "/api/ingreso") { r.estimado += c; hubo = true; } }
     return hubo ? r : null;
+  }
+  // No hay que esperar a la PC para saber si cuadra: lo que decía la copia, más lo que anotaste aquí, contra el saldo que acabas de poner.
+  function cuadre(plan) {
+    const l = cola(), n = l.findLastIndex(x => x.u === "/api/saldo" && !x.d.cuando), q = l[n], s = Object.values(C.datos)[0].saldo; if (!q || !s || C.creada > q.t) return null;
+    const van = d => ({ c: centimos(d.monto || 0) + centimos(d.interbank || 0), b: ["BCP", "Interbank"].filter((_, i) => String([d.monto, d.interbank][i] || "").trim()).join() });
+    let a = { f: s.fecha, c: s.estimado, b: (s.bancos || ["BCP"]).join() };
+    for (const x of l.slice(0, n)) {
+      const f = x.d.cuando || x.t, c = centimos(x.d.monto || 0);
+      if (x.u === "/api/saldo" && !x.d.cuando) a = { f: x.t, ...van(x.d) };
+      else if (f <= a.f) continue;
+      else if (x.u === "/api/ingreso") a.c += c;
+      else if (x.u === "/api/gasto" && !x.d.credito && (!x.d.banco || a.b.split(",").includes(x.d.banco))) a.c -= c;
+      else if (x.u === "/api/pague") a.c -= (plan.pagos.find(p => p.id === x.d.id) || { centimos: 0 }).centimos;
+    }
+    const y = van(q.d), dif = y.c - a.c, dias = (Date.parse(q.t + "Z") - Date.parse(a.f + "Z")) / 864e5, h0 = q.t.slice(0, 10), ayer = new Date(Date.parse(h0 + "T00:00:00Z") - 6e4).toISOString().slice(0, 19);
+    if (y.b !== a.b || Math.abs(dif) < 300 || dias > 4 || dias <= 0 || h0 !== hoyL() || l.some(x => x.u === "/api/cuadra" && x.d.hasta === q.t)) return null;
+    const pagos = dif > 0 ? [] : plan.pagos.filter(p => !p.pagado && Math.abs(p.centimos + dif) * 20 <= p.centimos && Math.abs(entre(h0, p.vence)) <= 10).slice(0, 2).map(p => ({ id: p.id, nombre: p.nombre, vence: p.vence, centimos: p.centimos }));
+    return { id: `cuadra:${q.t}:${dif}`, tipo: "cuadra", titulo: `${dif > 0 ? "Hay" : "Faltan"} ${soles(Math.abs(dif))}${dif > 0 ? " de más" : ""}. ¿Qué fue?`, detalle: "", hasta: q.t, desde: a.f, dif, espera: a.c, hay: y.c, cuando: +q.t.slice(11, 13) < 12 && a.f < ayer ? ayer : q.t, sueldo: !!plan.sueldo && dif * 2 >= plan.sueldo, pagos, leido: C.creada, ya: Object.values(C.datos).flatMap(x => x.movimientos).filter(m => m.fecha > a.f && m.fecha <= q.t && m.moneda === "PEN" && !["credito", "propia"].includes(m.medio)) };
   }
   const gastos = () => { const x = h(); return vigentes({ ...C, hoy: x }, lee("gastos", [])); };
   // El número de fila puede cambiar entre la PC y la nube; esta marca no.
@@ -331,6 +351,7 @@ function descifra(hex, parte, b) {
       if (u === "/api/sync") { try { await envia(); await alDia(true); } catch (e) { if (!e.sinRed) return r({ error: e.message }, 400); } return r({ ok: true }); }
       try { const o = prepara(u, d); if (u === "/api/opciones") return r({ ok: true, ...o }); } catch (e) { return r({ error: e.message }, 400); }
       const f = conRef(u, d); if (f) d.ref = f;
+      if (u === "/api/cuadra") for (const i of d.items || []) if (i.id) i.ref = (Object.values(C.datos).flatMap(x => x.plan.pagos).find(p => p.id === i.id) || {}).ref;
       encola(u, d); if (u !== "/api/duda") FINAI.enviado = true;
       return r({ ok: true });
     }
@@ -344,7 +365,8 @@ function descifra(hex, parte, b) {
     if (d.plan.por_dia != null && e.dias) Object.assign(d.plan, { dias: e.dias, libre: e.libre, por_dia: e.por_dia, hoy_queda: e.hoy_queda, atraso: e.atraso, base_hoy: e.base, tope_hoy: e.tope, gastado_hoy: e.llevas, cubre_hoy: (d.plan.cubre_hoy || 0) * (hoyL() === C.fecha) + e.cubre, sobra_hoy: e.sobra });
     const y = (d.plan.anio || {}).proyeccion; if (y && e.dias && C.hoy.plan.estricto) { const total = Math.max(d.plan.anio.total - e.corta, 0); Object.assign(y, { total, con_ideas: y.con_ideas - y.total + total, pendiente: e.pendiente, hoy: Math.max(total - e.pendiente, 0), repite: Math.max(total - e.pendiente * d.plan.anio.cobros, 0) }); }
     if (e.vencido) Object.assign(d.plan, { por_dia: null, vencido: true });
-    const l = cola(), sd = saldo(); if (l.some(x => x.u === "/api/saldo" || x.u === "/api/cuadra")) d.acciones = d.acciones.filter(a => a.tipo !== "cuadra"); if (sd) { d.saldo = sd; if (l.some(x => x.u === "/api/saldo")) d.acciones = d.acciones.filter(a => a.tipo !== "cobre" || sd.estimado - sd.antes < a.monto * 70); } for (const x of l) if (x.u === "/api/bancos") d.bancos = x.d.bancos; else if (x.u === "/api/efectivo" && !x.d.cuando) d.efectivo = { sacado: 0, desde: x.t, tenia: centimos(x.d.monto), ultimo: { fecha: x.t, queda: centimos(x.d.monto), tenia: (d.efectivo || {}).tenia ?? centimos(x.d.monto), desde: (d.efectivo || {}).desde || x.t } };
+    const l = cola(), sd = saldo(); const cu = cuadre(d.plan); if (l.some(x => x.u === "/api/saldo" || x.u === "/api/cuadra")) d.acciones = d.acciones.filter(a => a.tipo !== "cuadra"); if (cu) d.acciones = [cu, ...d.acciones];
+    const ult = (sd || d.saldo || { fecha: "" }).fecha.slice(0, 10), ay = new Date(Date.parse(hoyL() + "T00:00:00Z") - 864e5).toISOString().slice(0, 10); d.acciones = d.acciones.filter(a => a.tipo !== "paso" || (a.fecha === ay && ult < hoyL())); if (sd) { d.saldo = sd; if (l.some(x => x.u === "/api/saldo")) d.acciones = d.acciones.filter(a => a.tipo !== "cobre" || sd.estimado - sd.antes < a.monto * 70); } for (const x of l) if (x.u === "/api/bancos") d.bancos = x.d.bancos; else if (x.u === "/api/efectivo" && !x.d.cuando) d.efectivo = { sacado: 0, desde: x.t, tenia: centimos(x.d.monto), ultimo: { fecha: x.t, queda: centimos(x.d.monto), tenia: (d.efectivo || {}).tenia ?? centimos(x.d.monto), desde: (d.efectivo || {}).desde || x.t } };
     for (const x of l) for (const m of d.movimientos) { if (x.u === "/api/marca" && (x.d.ref ? m.ref === x.d.ref : m.id === x.d.id)) m.marca = x.d.marca; if (x.u === "/api/categoria" && m.comercio === x.d.comercio) m.categoria = x.d.categoria; }
     return r(Object.assign(d, { pendientes: l.filter(x => !["/api/saldo", "/api/duda"].includes(x.u) || !lee("permiso", 1)).length, permiso: lee("permiso", 1), copia: C.creada, sola: !!C.sola, sync: null, marcados: g.reduce((s, x) => s + x.c, 0) }));
   }
