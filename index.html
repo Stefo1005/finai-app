@@ -9,7 +9,7 @@ main,.cab{max-width:540px;margin:auto;padding:0 20px}
 h2{font-size:1.125rem;margin:0;color:var(--verde)}p{margin:0}
 .t{background:#fff;border:1px solid var(--borde);border-radius:20px;padding:18px;margin-bottom:12px}
 .t.v{background:var(--verde);border-color:var(--verde);color:#fff}.t.s{background:var(--suave);border-color:var(--suave)}.t.a{background:var(--ambar2);border-color:var(--ambar)}
-.fila{display:flex;justify-content:space-between;align-items:center;gap:12px}.n{color:var(--t2);font-size:.875rem}.v .n{color:#d5e3db}
+.fila{display:flex;justify-content:space-between;align-items:center;gap:12px}.n{color:var(--t2);font-size:.875rem}.v .n{color:#d5e3db}#dia-d{margin-bottom:8px}#dia-n{margin-top:0}
 .g{font-size:2.25rem;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.2;margin:4px 0;color:inherit}.m{font-size:1.5rem}
 .et{font-size:.8125rem;font-weight:600;padding:3px 9px;border-radius:99px;background:var(--suave);color:var(--verde);white-space:nowrap}.v .et{background:#2d5747;color:#fff}.a .et{background:#fff;color:#694708}
 button,input,select{font:inherit;color:inherit}
@@ -55,7 +55,7 @@ table{width:100%;border-collapse:collapse;font-size:.875rem}th,td{text-align:rig
 <div id="avisos"></div>
 <div id="v-inicio">
  <section class="t a" id="shoy" hidden></section>
- <section class="t v" id="puedo"><div class="fila"><span>Hoy puedes gastar</span><span class="et" id="et2">Estimado</span></div><p class="g xl hu" id="dia">S/ 00</p><p class="n" id="dia-n"></p><p class="n" id="dia-c"></p>
+ <section class="t v" id="puedo"><div class="fila"><span>Hoy puedes gastar</span><span class="et" id="et2">Estimado</span></div><p class="g xl hu" id="dia">S/ 00</p><p class="n" id="dia-d"></p><p class="n" id="dia-n"></p><p class="n" id="dia-c"></p>
   <form id="fq" hidden><label for="q">¿Puedo gastar…?</label><div class="pq"><span aria-hidden="true">S/</span><input id="q" inputmode="decimal" placeholder="50" autocomplete="off" maxlength="12" enterkeyhint="go" aria-describedby="q-n"><button class="b">Ver</button></div><p class="n" id="q-n">Escribe solo el número, desde 1 sol, y toca Ver. También puedes tocar uno de estos:</p><div class="ch" id="ch"></div></form>
   <div id="resp" role="status" hidden></div><button class="l" id="dia-b"></button></section>
  <section class="t a" id="accion" hidden></section>
@@ -106,4 +106,4 @@ table{width:100%;border-collapse:collapse;font-size:.875rem}th,td{text-align:rig
 </main>
 <nav aria-label="Secciones"><div><button data-v="inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>Inicio</button><button data-v="mov"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Movimientos</button><button data-v="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM4 10h16M8 2v5M16 2v5"/></svg>Mi plan</button><button data-v="preg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4zM9 10h.01M12 10h.01M15 10h.01"/></svg>Preguntar</button></div></nav>
 <dialog id="dlg" aria-labelledby="dt"><h2 id="dt"></h2><div id="dc"></div></dialog><div id="msg" role="status" hidden></div>
-<script src="base.js?v=finai-app-04b984a22b"></script><script src="app.js?v=finai-app-04b984a22b"></script></body></html>
+<script src="base.js?v=finai-app-1931bf4a8d"></script><script src="app.js?v=finai-app-1931bf4a8d"></script></body></html>
