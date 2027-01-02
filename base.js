@@ -283,7 +283,7 @@ function descifra(hex, parte, b) {
     if (k) bs.push(boton("Quitar el candado", "l", () => pidePin("Quitar el candado", "Escribe tu PIN para quitarlo.", async p => { await pruebaPin(p); quitaCandado(); $("dlg").close(); pintaCandado(); msg("FinAI quedó sin candado"); })));
     $("seg-b").replaceChildren(...bs); const inv = $("seg-i"); if (inv) inv.hidden = !C || !!k || Date.now() - lee("sincandado", 0) < 30 * 864e5;
   }
-  const BORRA = ["conexion", "copia", "gastos", "cola", "enviado", "permiso", "pedido", "candado", "sincandado"];
+  const BORRA = ["conexion", "copia", "gastos", "cola", "enviado", "permiso", "pedido", "candado", "sincandado", "gmail"];
   // Espera a que la persona abra el candado. Mientras tanto no hay nada que mostrar: lo guardado sigue cifrado.
   const abreCandado = () => new Promise(listo => {
     const k = candado(), e = $("ke"), i = $("kp"), b = $("kb"), f = $("kf"); $("candado").hidden = false;
@@ -365,7 +365,7 @@ function descifra(hex, parte, b) {
   async function alDia(siempre) {
     const n = await baja(lee("conexion"), siempre);
     if (!n || n[1].creada < C.creada) return false;
-    pon("copia", n[0]); C = n[1]; confirma(); return true;
+    pon("copia", n[0]); C = n[1]; confirma(); pintaGmail(); return true;
   }
   // Antes de reenviar algo, o de pedir otra lectura, se mira si ya está hecho: cada envío despierta un trabajo en GitHub.
   async function late(min) {
@@ -532,18 +532,34 @@ function descifra(hex, parte, b) {
     f.onsubmit = async ev => { ev.preventDefault(); b.disabled = true; e.textContent = ""; try { const n = { ...c, t: f.querySelector("input").value.trim() }; await baja(n, true); await soloDatos(n); pon("conexion", n); pon("permiso", 1); pon("enviado", {}); negado = 0; $("dlg").close(); await late(); await window.carga(); msg("Permiso guardado"); } catch (x) { e.textContent = x.message; } b.disabled = false; };
     window.abre("Cambiar permiso", f);
   }
-  function entra() { $("conecta").hidden = true; document.body.classList.remove("sin"); listo(); $("seg-s").onclick = ponPin; $("seg-l").onclick = () => { pon("sincandado", Date.now()); pintaCandado(); }; pintaCandado(); }
+  // La persona da su permiso en la página de Google, con su propia cuenta. Aquí solo se recibe un código y se manda cifrado a quien la ayuda.
+  const VUELTA = AQUI.replace(/index\.html$/, "");
+  function pintaGmail() {
+    const s = $("gma"); if (!s) return; s.hidden = !(C && C.gmail); if (s.hidden) return;
+    const va = cola().some(x => x.u === "/api/gmail"); $("gma-b").hidden = va;
+    $("gma-n").textContent = va ? "Listo, ya diste tu permiso. En unos minutos verás tus gastos." : "Así tus gastos se anotan solos. FinAI solo lee los avisos de tu banco: no envía ni borra correos, y nunca te pide tu clave.";
+    $("gma-a").hidden = va;
+    $("gma-b").onclick = () => { const e = hexa(azar(16)); pon("gmail", e); location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: C.gmail, redirect_uri: VUELTA, response_type: "code", scope: "https://www.googleapis.com/auth/gmail.readonly", access_type: "offline", prompt: "consent", state: e })); };
+  }
+  function llegaGmail(v) {
+    const e = lee("gmail"); localStorage.removeItem("finai.gmail"); if (!e || e !== v.s || !C.gmail) return; // no lo pidió este celular
+    if (v.c) { encola("/api/gmail", { codigo: v.c }); pintaGmail(); } setTimeout(() => msg(v.c ? "Listo, diste tu permiso" : "No se conectó tu Gmail. Puedes intentarlo otra vez."), 900);
+  }
+  function entra() { $("conecta").hidden = true; document.body.classList.remove("sin"); listo(); $("seg-s").onclick = ponPin; $("seg-l").onclick = () => { pon("sincandado", Date.now()); pintaCandado(); }; pintaCandado(); pintaGmail(); }
   async function inicia() {
     // Un código escaneado trae todo en la dirección. Se borra de ahí enseguida y se pregunta antes de conectar.
     const m = /^#c=([\w-]{100,900})$/.exec(location.hash); let traido = null;
     if (m) { history.replaceState(null, "", AQUI); try { traido = { ...codigo(m[1]), t: String(JSON.parse(atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))).t || "") }; } catch { /* no era un código */ } }
+    // Google devuelve aquí un código que sirve una vez. También se borra enseguida de la dirección.
+    const g = new URLSearchParams(location.search), vuelve = g.get("state") && { s: g.get("state"), c: g.get("code") };
+    if (vuelve) history.replaceState(null, "", AQUI);
     if (candado()) await abreCandado();
     const c = lee("conexion"), t = lee("copia");
     $("salir").onclick = async () => { if (confirm("¿Desconectar este celular? Se borra la copia guardada aquí.")) {
       try { const [, s] = await miAviso(); if (s) { await guardaAviso({ endpoint: s.endpoint, quitar: true }); await s.unsubscribe(); await envia(); } } catch { /* sin internet: el servicio de avisos lo dará de baja */ }
       BORRA.forEach(n => localStorage.removeItem("finai." + n)); location.reload(); } };
     $("cambia").onclick = permiso; setInterval(() => late(), 2e4); document.addEventListener("visibilitychange", () => late(10)); addEventListener("online", () => late());
-    if (c && t) try { C = abrir(c.k, t); if (traido) setTimeout(() => msg("Este celular ya está conectado. Para cambiarlo, primero desconéctalo en Mi plan."), 1500); return entra(); } catch { /* se vuelve a conectar */ }
+    if (c && t) try { C = abrir(c.k, t); if (traido) setTimeout(() => msg("Este celular ya está conectado. Para cambiarlo, primero desconéctalo en Mi plan."), 1500); entra(); if (vuelve) llegaGmail(vuelve); return; } catch { /* se vuelve a conectar */ }
     $("conecta").hidden = false;
     if (traido) {
       const s = document.createElement("section"), b = document.createElement("button"), e = document.createElement("p"); s.className = "t";
