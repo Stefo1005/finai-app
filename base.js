@@ -367,9 +367,15 @@ function descifra(hex, parte, b) {
     if (!n || n[1].creada < C.creada) return false;
     pon("copia", n[0]); C = n[1]; confirma(); return true;
   }
-  async function late() {
+  // Antes de reenviar algo, o de pedir otra lectura, se mira si ya está hecho: cada envío despierta un trabajo en GitHub.
+  async function late(min) {
     if (!C || document.hidden || !lee("conexion")) return;
-    try { await envia(); if ((cola().length || Date.now() - ultima > 6e4) && await alDia() && window.carga && !$("dlg").open) await window.carga(); } catch { /* sin internet: se intenta después */ }
+    try {
+      let n = false; if (min > 0 || cola().map(x => x.id).join() === lee("enviado", {}).ids) n = await alDia();
+      if (min > 0) pideAvisos(min);
+      await envia(); if ((cola().length || Date.now() - ultima > 6e4) && await alDia()) n = true;
+      if (n && window.carga && !$("dlg").open) await window.carga();
+    } catch { /* sin internet: se intenta después */ }
   }
   // Un gasto marcado aquí deja de contarse cuando el banco lo avisa, cuando anotas otro saldo o a los 4 días.
   function vigentes(d, gastos) {
@@ -432,7 +438,7 @@ function descifra(hex, parte, b) {
   }
   function encola(u, d) {
     const id = Date.now().toString(36) + "-" + [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, "0")).join("");
-    pon("cola", [...cola(), { id, u, d, t: ahora() }]); setTimeout(late, 1200); // junta los cambios seguidos
+    pon("cola", [...cola(), { id, u, d, t: ahora() }]); setTimeout(() => late(), 1200); // junta los cambios seguidos
     return id;
   }
   // Al abrir la app, o al tocar «Actualizar», se pide leer los avisos nuevos del banco. No más seguido: cada lectura gasta un minuto de GitHub.
@@ -461,7 +467,7 @@ function descifra(hex, parte, b) {
       const d = JSON.parse(o.body);
       if (u === "/api/gasto") { try { anotaGasto(d); } catch (e) { return r({ error: e.message }, 400); } return r({ ok: true }); }
       if (u === "/api/deshacer") { deshace(); return r({ ok: true }); }
-      if (u === "/api/sync") { pideAvisos(d.ya ? 2 : 10); try { await envia(); await alDia(true); } catch (e) { if (!e.sinRed) return r({ error: e.message }, 400); } return r({ ok: true }); }
+      if (u === "/api/sync") { try { await alDia(true); pideAvisos(d.ya ? 2 : 10); await envia(); } catch (e) { if (!e.sinRed) return r({ error: e.message }, 400); } return r({ ok: true }); }
       try { const o = prepara(u, d); if (u === "/api/opciones") return r({ ok: true, ...o }); } catch (e) { return r({ error: e.message }, 400); }
       const f = conRef(u, d); if (f) d.ref = f;
       if (u === "/api/cuadra") for (const i of d.items || []) if (i.id) i.ref = (Object.values(C.datos).flatMap(x => x.plan.pagos).find(p => p.id === i.id) || {}).ref;
@@ -536,7 +542,7 @@ function descifra(hex, parte, b) {
     $("salir").onclick = async () => { if (confirm("¿Desconectar este celular? Se borra la copia guardada aquí.")) {
       try { const [, s] = await miAviso(); if (s) { await guardaAviso({ endpoint: s.endpoint, quitar: true }); await s.unsubscribe(); await envia(); } } catch { /* sin internet: el servicio de avisos lo dará de baja */ }
       BORRA.forEach(n => localStorage.removeItem("finai." + n)); location.reload(); } };
-    $("cambia").onclick = permiso; setInterval(late, 2e4); document.addEventListener("visibilitychange", () => { if (!document.hidden && C && lee("conexion")) pideAvisos(10); late(); }); addEventListener("online", late);
+    $("cambia").onclick = permiso; setInterval(() => late(), 2e4); document.addEventListener("visibilitychange", () => late(10)); addEventListener("online", () => late());
     if (c && t) try { C = abrir(c.k, t); if (traido) setTimeout(() => msg("Este celular ya está conectado. Para cambiarlo, primero desconéctalo en Mi plan."), 1500); return entra(); } catch { /* se vuelve a conectar */ }
     $("conecta").hidden = false;
     if (traido) {
